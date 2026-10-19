@@ -1,0 +1,15 @@
+{
+  "terminal.integrated.gpuAcceleration": "off",
+  "files.exclude": {
+    "**/node_modules": true,
+    "**/.expo": true,
+    "**/.venv": true,
+    "**/__pycache__": true,
+    "**/.DS_Store": true
+  },
+  "editor.codeActionsOnSave": {
+    "source.fixAll": "explicit",
+    "source.organizeImports": "explicit",
+    "source.sortMembers": "explicit"
+  }
+}
