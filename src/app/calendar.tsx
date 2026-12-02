@@ -12,7 +12,9 @@ import { calendarDay, calendarEventRange, calendarMonth, upcomingCalendarEvents 
 import { useAppTheme } from '@/theme/AppTheme';
 
 export default function CalendarScreen() {
-  const { colors } = useAppTheme();
+  const { colors: themeColors } = useAppTheme();
+  // Calendar remains a readable light surface even when the rest of the app is dark.
+  const colors = { ...themeColors, background: '#F7F6F2', surface: '#FFFFFF', surfaceMuted: '#E9EBF3', text: '#262D42', mutedText: '#777D8C', border: '#EEEEEE', iconBackground: '#E9EBF3', input: '#F0F1F5', primary: '#465FA5', primaryForeground: '#FFFFFF', danger: '#C94B55', logoTint: '#262D42' };
   const styles = createStyles(colors);
   const now = useFocusedClock();
   const [events, setEvents] = useState<CalendarEvent[]>([]);

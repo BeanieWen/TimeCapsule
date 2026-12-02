@@ -10,7 +10,8 @@ export default function MonthCalendar({ month, events, today, selectedDay, onSel
   month: number; events: CalendarEvent[]; today: number; selectedDay: number;
   onSelectDay: (day: number) => void; onEventPress: (event: CalendarEvent) => void;
 }) {
-  const { colors } = useAppTheme();
+  const { colors: themeColors } = useAppTheme();
+  const colors = { ...themeColors, background: '#F7F6F2', surface: '#FFFFFF', surfaceMuted: '#E9EBF3', text: '#262D42', mutedText: '#777D8C', border: '#EEEEEE', iconBackground: '#E9EBF3', input: '#F0F1F5', primary: '#465FA5', primaryForeground: '#FFFFFF', danger: '#C94B55', logoTint: '#262D42' };
   const styles = createStyles(colors);
   const weeks = useMemo(() => calendarWeeks(month, events), [month, events]);
   return (

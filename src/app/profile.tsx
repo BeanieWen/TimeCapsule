@@ -458,7 +458,7 @@ export default function ProfileScreen() {
                 {editor === 'name'
                   ? 'Edit Your Name'
                   : editor === 'birthday'
-                    ? 'Add Your Birthday'
+                    ? profile.birthday ? 'Edit Your Birthday' : 'Add Your Birthday'
                   : emailStage === 'enter'
                     ? 'Change Email'
                     : 'Verify New Email'}
