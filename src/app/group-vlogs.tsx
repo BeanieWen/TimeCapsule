@@ -3,6 +3,7 @@ import { router, useFocusEffect, useIsFocused, useLocalSearchParams } from 'expo
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { ActivityIndicator, AppState, PanResponder, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import RecordButton from '@/components/RecordButton';
 import GroupDetails from '@/components/GroupDetails';
 import ProfileAvatar from '@/components/ProfileAvatar';
 import VlogPlayback from '@/components/VlogPlayback';
@@ -128,7 +129,7 @@ export default function GroupVlogsScreen() {
           </ScrollView>
         </View>
       )}
-      <View style={styles.footer}><Pressable disabled={!feed} style={styles.camera} onPress={() => router.push({ pathname: '/vlog', params: { groupId } })} accessibilityRole="button" accessibilityLabel="Record a group vlog"><Ionicons name="camera-outline" size={30} color="#FFFFFF" /></Pressable></View>
+      <View style={styles.footer}><RecordButton disabled={!feed} onPress={() => router.push({ pathname: '/vlog', params: { groupId } })} accessibilityLabel="Record a group vlog" /></View>
       {details && feed && <GroupDetails group={feed.group} userId={viewerId} onClose={() => setDetails(false)} onChanged={group => setFeed(current => current ? { ...current, group } : current)} onExited={() => router.dismissTo('/home')} />}
     </SafeAreaView>
   );
@@ -140,5 +141,5 @@ const styles = StyleSheet.create({
   dots: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', alignItems: 'center', gap: 6, minHeight: 15, marginBottom: 2 }, dot: { height: 7, width: 7, borderRadius: 4, backgroundColor: '#C6CAD5' }, completeDot: { backgroundColor: '#E5B832' }, selectedDot: { backgroundColor: '#465FA5' }, activeDot: { transform: [{ scale: 1.4 }], borderWidth: 1, borderColor: '#262D42' },
   card: { borderRadius: 22, backgroundColor: '#FFFFFF', paddingBottom: 12, overflow: 'hidden' }, profileRow: { flexDirection: 'row', alignItems: 'center', gap: 12, padding: 16 }, name: { flex: 1, color: '#262D42', fontSize: 16, fontWeight: '600' },
   frame: { aspectRatio: 16 / 9, marginHorizontal: 12, borderRadius: 14, overflow: 'hidden', backgroundColor: '#151825' }, empty: { backgroundColor: '#CDD0D8' }, annotations: { position: 'absolute', inset: 0, alignItems: 'center', justifyContent: 'center', gap: 7 }, clock: { fontSize: 19, color: '#FFFFFF', fontWeight: '600', textShadowColor: '#000000', textShadowRadius: 7 }, blankClock: { fontSize: 24, color: 'rgba(38,45,66,0.28)' }, caption: { color: '#FFFFFF', fontSize: 14, textAlign: 'center', paddingHorizontal: 16, textShadowColor: '#000000', textShadowRadius: 7 },
-  footer: { paddingHorizontal: 20, paddingVertical: 12, alignItems: 'flex-end' }, camera: { width: 62, height: 62, borderRadius: 24, backgroundColor: '#465FA5', alignItems: 'center', justifyContent: 'center' }, toast: { position: 'absolute', alignSelf: 'center', top: 110, zIndex: 10, backgroundColor: '#262D42', paddingHorizontal: 20, paddingVertical: 10, borderRadius: 22 }, toastText: { color: '#FFFFFF', fontSize: 14, fontWeight: '600' },
+  footer: { paddingHorizontal: 20, paddingVertical: 12, alignItems: 'flex-end' }, toast: { position: 'absolute', alignSelf: 'center', top: 110, zIndex: 10, backgroundColor: '#262D42', paddingHorizontal: 20, paddingVertical: 10, borderRadius: 22 }, toastText: { color: '#FFFFFF', fontSize: 14, fontWeight: '600' },
 });

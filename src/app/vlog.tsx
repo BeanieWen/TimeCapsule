@@ -19,6 +19,7 @@ import {
   View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import RecordButton from '@/components/RecordButton';
 
 type ZoomPreset = '0.5' | '1' | '2';
 type TimerDelay = 0 | 3 | 5;
@@ -303,14 +304,12 @@ export default function VlogScreen() {
                   <Ionicons name="timer-outline" size={27} color="white" />
                   {delay !== 0 && <Text style={styles.timerText}>{delay}s</Text>}
                 </Pressable>
-                <Pressable
-                  style={[styles.shutter, (!ready || busy) && styles.disabled]}
-                  disabled={!ready || busy}
+                <RecordButton
                   onPress={startCapture}
+                  disabled={!ready || busy}
                   accessibilityLabel="Record 3-second vlog"
-                >
-                  <View style={styles.pillMark}><View style={styles.pillRed} /><View style={styles.pillWhite} /></View>
-                </Pressable>
+                  size={78}
+                />
                 <Pressable
                   style={styles.flipButton}
                   disabled={busy}
@@ -363,11 +362,6 @@ const styles = StyleSheet.create({
   captureRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-around', paddingHorizontal: 8 },
   toolButton: { width: 38, height: 56, alignItems: 'center', justifyContent: 'center' },
   timerText: { color: '#FFFFFF', fontSize: 10 },
-  shutter: { width: 80, height: 80, borderRadius: 40, borderWidth: 4, borderColor: '#FFFFFF', backgroundColor: 'rgba(0,0,0,0.35)', alignItems: 'center', justifyContent: 'center' },
-  disabled: { opacity: 0.5 },
-  pillMark: { width: 46, height: 24, borderRadius: 12, flexDirection: 'row', overflow: 'hidden', borderWidth: 2, borderColor: '#FFFFFF', transform: [{ rotate: '-35deg' }] },
-  pillRed: { backgroundColor: '#DC4A55', width: '50%' },
-  pillWhite: { backgroundColor: '#FFFFFF', flex: 1 },
   flipButton: { width: 44, height: 56, alignItems: 'center', justifyContent: 'center' },
   bottomNav: { height: 68, backgroundColor: '#FFFFFF', borderTopWidth: 2, borderTopColor: '#D8DBE2', flexDirection: 'row', alignItems: 'center', justifyContent: 'space-around' },
   navItem: { width: 48, height: 48, borderRadius: 16, alignItems: 'center', justifyContent: 'center' },

@@ -4,6 +4,7 @@ import { useVideoPlayer, VideoView } from 'expo-video';
 import { useCallback, useMemo, useRef, useState } from 'react';
 import { Alert, Animated, KeyboardAvoidingView, Modal, PanResponder, Platform, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import RecordButton from '@/components/RecordButton';
 
 import ProfileAvatar from '@/components/ProfileAvatar';
 import { useFocusedClock } from '@/hooks/use-focused-clock';
@@ -218,9 +219,7 @@ export default function MyVlogsScreen() {
             </Pressable>
           </View>
         )}
-        <Pressable disabled={mutating} style={styles.cameraButton} onPress={() => router.push('/vlog')} accessibilityRole="button" accessibilityLabel="Record a 3-second vlog">
-          <Ionicons name="camera-outline" size={30} color="#FFFFFF" />
-        </Pressable>
+          <RecordButton disabled={mutating} onPress={() => router.push('/vlog')} accessibilityLabel="Record a 3-second vlog" />
       </View>
 
       <Modal transparent animationType="fade" visible={editor !== null && isFocused} onRequestClose={() => { if (!mutating) setEditor(null); }}>
@@ -288,5 +287,4 @@ const styles = StyleSheet.create({
   captionInput: { minHeight: 48, borderWidth: 1, borderColor: '#CDD0D8', borderRadius: 10, padding: 12, fontSize: 16, color: '#262D42', backgroundColor: '#FFFFFF' },
   characterCount: { textAlign: 'right', color: '#777D8C', fontSize: 12, marginTop: 6 },
   editorActions: { flexDirection: 'row', justifyContent: 'flex-end', gap: 16, marginTop: 10 },
-  cameraButton: { marginLeft: 'auto', width: 62, height: 62, borderRadius: 22, alignItems: 'center', justifyContent: 'center', backgroundColor: '#465FA5' },
 });
