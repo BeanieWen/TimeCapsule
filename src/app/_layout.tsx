@@ -1,7 +1,32 @@
 import { Stack } from 'expo-router';
 import { useEffect } from 'react';
 import { Platform } from 'react-native';
-import { AppThemeProvider } from '@/theme/AppTheme';
+import { AppThemeProvider, useAppTheme } from '@/theme/AppTheme';
+
+function AppNavigator() {
+  const { colors } = useAppTheme();
+  const headerOptions = {
+    headerStyle: { backgroundColor: colors.background },
+    headerTintColor: colors.text,
+    headerTitleStyle: { color: colors.text },
+    headerShadowVisible: false,
+  };
+
+  return (
+      <Stack>
+      <Stack.Screen name="index" options={{ headerShown: false }} />
+      <Stack.Screen name="home" options={{ headerShown: false }} />
+      <Stack.Screen name="photos" options={{ title: 'Photo Library', ...headerOptions }} />
+      <Stack.Screen name="vlog" options={{ headerShown: false }} />
+      <Stack.Screen name="calendar" options={{ title: 'Calendar', ...headerOptions }} />
+      <Stack.Screen name="steps" options={{ title: 'Step Counter', ...headerOptions }} />
+      <Stack.Screen name="profile" options={{ title: 'Profile', ...headerOptions }} />
+      <Stack.Screen name="vlog-review" options={{ headerShown: false }} />
+      <Stack.Screen name="my-vlogs" options={{ headerShown: false, gestureEnabled: false }} />
+      <Stack.Screen name="group-vlogs" options={{ headerShown: false, gestureEnabled: false }} />
+      </Stack>
+  );
+}
 
 export default function RootLayout() {
   useEffect(() => {
@@ -24,55 +49,7 @@ export default function RootLayout() {
 
   return (
     <AppThemeProvider>
-      <Stack>
-      <Stack.Screen
-        name="index"
-        options={{ headerShown: false }}
-      />
-
-      <Stack.Screen
-        name="home"
-        options={{ headerShown: false }}
-      />
-
-      <Stack.Screen
-        name="photos"
-        options={{ title: 'Photo Library' }}
-      />
-
-      <Stack.Screen
-        name="vlog"
-        options={{ headerShown: false }}
-      />
-
-      <Stack.Screen
-        name="calendar"
-        options={{ title: 'Calendar' }}
-      />
-
-      <Stack.Screen
-        name="steps"
-        options={{ title: 'Step Counter' }}
-      />
-
-      <Stack.Screen
-        name="profile"
-        options={{ title: 'Profile' }}
-      />
-
-      <Stack.Screen
-        name="vlog-review"
-        options={{ headerShown: false }}
-      />
-
-      <Stack.Screen
-        name="my-vlogs"
-        options={{ headerShown: false, gestureEnabled: false }}
-      />
-
-      <Stack.Screen name="group-vlogs" options={{ headerShown: false, gestureEnabled: false }} />
-
-      </Stack>
+      <AppNavigator />
     </AppThemeProvider>
   );
 }

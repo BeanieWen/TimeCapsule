@@ -12,9 +12,7 @@ import { calendarDay, calendarEventRange, calendarMonth, upcomingCalendarEvents 
 import { useAppTheme } from '@/theme/AppTheme';
 
 export default function CalendarScreen() {
-  const { colors: themeColors } = useAppTheme();
-  // Calendar remains a readable light surface even when the rest of the app is dark.
-  const colors = { ...themeColors, background: '#F7F6F2', surface: '#FFFFFF', surfaceMuted: '#E9EBF3', text: '#262D42', mutedText: '#777D8C', border: '#EEEEEE', iconBackground: '#E9EBF3', input: '#F0F1F5', primary: '#465FA5', primaryForeground: '#FFFFFF', danger: '#C94B55', logoTint: '#262D42' };
+  const { colors } = useAppTheme();
   const styles = createStyles(colors);
   const now = useFocusedClock();
   const [events, setEvents] = useState<CalendarEvent[]>([]);
@@ -141,9 +139,10 @@ function createStyles(colors: ReturnType<typeof useAppTheme>['colors']) { return
   screen: { flex: 1, backgroundColor: colors.background }, content: { padding: 16, paddingBottom: 20 },
   sectionTitle: { fontSize: 20, fontWeight: '600', color: colors.text, marginTop: 8, marginBottom: 14 },
   upcomingList: { gap: 12, paddingBottom: 12, minHeight: 90 },
-  eventCard: { width: 265, padding: 18, borderRadius: 18, backgroundColor: colors.surface, borderLeftWidth: 5, gap: 8 },
-  eventTitle: { fontSize: 17, fontWeight: '600', color: colors.text }, eventDate: { fontSize: 13, lineHeight: 19, color: colors.mutedText },
-  location: { fontSize: 12, color: colors.mutedText }, sample: { fontSize: 10, fontWeight: '600', letterSpacing: 1, color: colors.mutedText },
+  // Upcoming-event cards intentionally remain light in dark mode.
+  eventCard: { width: 265, padding: 18, borderRadius: 18, backgroundColor: '#FFFFFF', borderLeftWidth: 5, gap: 8 },
+  eventTitle: { fontSize: 17, fontWeight: '600', color: '#262D42' }, eventDate: { fontSize: 13, lineHeight: 19, color: '#777D8C' },
+  location: { fontSize: 12, color: '#777D8C' }, sample: { fontSize: 10, fontWeight: '600', letterSpacing: 1, color: '#777D8C' },
   status: { paddingVertical: 18, alignItems: 'center', gap: 8 }, statusText: { color: colors.mutedText, fontSize: 14, paddingVertical: 12 },
   monthHeader: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', marginTop: 20, marginBottom: 12, gap: 4 },
   monthTitle: { fontSize: 19, fontWeight: '600', color: colors.text }, monthActions: { flexDirection: 'row', alignItems: 'center' },
