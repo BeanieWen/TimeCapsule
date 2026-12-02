@@ -4,7 +4,6 @@ import { router, useFocusEffect, useIsFocused, useLocalSearchParams } from 'expo
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { ActivityIndicator, AppState, Image, PanResponder, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import RecordButton from '@/components/RecordButton';
 import GroupDetails from '@/components/GroupDetails';
 import ProfileAvatar from '@/components/ProfileAvatar';
 import VlogPlayback from '@/components/VlogPlayback';
@@ -165,7 +164,6 @@ export default function GroupVlogsScreen() {
           </ScrollView>
         </View>
       )}
-      <View style={styles.footer}><RecordButton disabled={!feed} onPress={() => router.push({ pathname: '/vlog', params: { groupId, replaceGroupId: feed?.posts.some(post => post.userId === viewerId) ? groupId : undefined } })} accessibilityLabel="Record a group vlog" /></View>
       {details && feed && <GroupDetails group={feed.group} userId={viewerId} onClose={() => setDetails(false)} onChanged={group => setFeed(current => current ? { ...current, group } : current)} onExited={() => router.dismissTo('/home')} />}
       {selectedPost && <GroupMediaViewer post={selectedPost} onClose={() => setSelectedPost(null)} canRemove={selectedPost.userId === viewerId} onRemove={() => { void removeVlogFromGroup(groupId!, selectedPost.id).then(() => { setSelectedPost(null); return getGroupFeed(groupId!); }).then(setFeed).catch(reason => setError(reason instanceof Error ? reason.message : 'Unable to remove vlog.')); }} />}
       {selectedMedia && <GroupLibraryViewer media={selectedMedia} onClose={() => setSelectedMedia(null)} canRemove={selectedMedia.ownerId === viewerId} onRemove={() => { void removeLibraryMediaFromGroup(groupId!, selectedMedia.id).then(() => { setSelectedMedia(null); return getGroupFeed(groupId!); }).then(setFeed).catch(reason => setError(reason instanceof Error ? reason.message : 'Unable to remove media.')); }} />}

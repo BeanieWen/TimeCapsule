@@ -4,7 +4,6 @@ import { useVideoPlayer, VideoView } from 'expo-video';
 import { useCallback, useMemo, useRef, useState } from 'react';
 import { Alert, Animated, KeyboardAvoidingView, Modal, PanResponder, Platform, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import RecordButton from '@/components/RecordButton';
 
 import ProfileAvatar from '@/components/ProfileAvatar';
 import { useFocusedClock } from '@/hooks/use-focused-clock';
@@ -20,7 +19,7 @@ function VlogVideo({ uri }: { uri: string }) {
     instance.loop = true;
     instance.play();
   });
-  return <VideoView player={player} style={styles.video} contentFit="contain" nativeControls={false} />;
+  return <VideoView player={player} style={styles.video} contentFit="contain" nativeControls />;
 }
 
 export default function MyVlogsScreen() {
@@ -219,7 +218,6 @@ export default function MyVlogsScreen() {
             </Pressable>
           </View>
         )}
-          <RecordButton disabled={mutating} onPress={() => router.push('/vlog')} accessibilityLabel="Record a vlog up to 20 seconds" />
       </View>
 
       <Modal transparent animationType="fade" visible={editor !== null && isFocused} onRequestClose={() => { if (!mutating) setEditor(null); }}>
