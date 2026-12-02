@@ -28,6 +28,9 @@ const WebCameraView = forwardRef<WebCameraHandle, Props>(function WebCameraView(
     let cancelled = false;
     async function openCamera() {
       try {
+        if (!navigator.mediaDevices?.getUserMedia) {
+          throw new Error('This browser does not support camera access. Use the latest Chrome or Safari over HTTPS.');
+        }
         const stream = await navigator.mediaDevices.getUserMedia({
           video: { facingMode: facing === 'front' ? 'user' : 'environment' },
           audio: true,
@@ -72,6 +75,7 @@ const WebCameraView = forwardRef<WebCameraHandle, Props>(function WebCameraView(
       const stream = streamRef.current;
       if (!stream) return Promise.reject(new Error('Camera is not ready yet.'));
       if (recorderRef.current?.state === 'recording') return Promise.reject(new Error('A recording is already in progress.'));
+      if (typeof MediaRecorder === 'undefined') return Promise.reject(new Error('This browser does not support video recording. Use the latest Chrome or Safari.'));
       const mimeType = ['video/mp4', 'video/webm;codecs=vp9,opus', 'video/webm'].find(type => MediaRecorder.isTypeSupported(type)) ?? '';
       const recorder = new MediaRecorder(stream, mimeType ? { mimeType } : undefined);
       chunksRef.current = [];
@@ -100,7 +104,16 @@ const WebCameraView = forwardRef<WebCameraHandle, Props>(function WebCameraView(
     },
   }), []);
 
-  return <video ref={videoRef} autoPlay playsInline muted style={[styles.video, style, { transform: facing === 'front' ? 'scaleX(-1)' : undefined, filter: enableTorch ? 'brightness(1.15)' : undefined }] as never} />;
+  const videoStyle = StyleSheet.flatten([
+    styles.video,
+    style,
+    {
+      transform: facing === 'front' ? 'scaleX(-1)' : undefined,
+      filter: enableTorch ? 'brightness(1.15)' : undefined,
+    },
+  ]) as React.CSSProperties;
+
+  return <video ref={videoRef} autoPlay playsInline muted style={videoStyle} />;
 });
 
 const styles = StyleSheet.create({ video: { width: '100%', height: '100%', objectFit: 'cover' } });
