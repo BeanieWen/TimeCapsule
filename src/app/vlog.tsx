@@ -349,10 +349,6 @@ export default function VlogScreen() {
                 >
                   <Ionicons name={torch ? 'flash' : 'flash-off-outline'} size={27} color={torch ? '#FFD570' : 'white'} />
                 </Pressable>
-                <Pressable style={styles.toolButton} disabled={busy || snapshotBusy} onPress={cycleTimer} accessibilityLabel="Set timer">
-                  <Ionicons name="timer-outline" size={27} color="white" />
-                  {delay !== 0 && <Text style={styles.timerText}>{delay}s</Text>}
-                </Pressable>
                 <Pressable style={styles.toolButton} disabled={busy || snapshotBusy} onPress={() => { void takeSnapshot(); }} accessibilityLabel="Take snapshot">
                   <Ionicons name="camera-outline" size={27} color={snapshotBusy ? '#777777' : 'white'} />
                 </Pressable>
@@ -370,6 +366,10 @@ export default function VlogScreen() {
                   accessibilityLabel="Switch camera"
                 >
                   <Ionicons name="camera-reverse-outline" size={31} color={busy ? '#777777' : 'white'} />
+                </Pressable>
+                <Pressable style={styles.toolButton} disabled={busy || snapshotBusy} onPress={cycleTimer} accessibilityLabel="Set timer">
+                  <Ionicons name="timer-outline" size={27} color="white" />
+                  {delay !== 0 && <Text style={styles.timerText}>{delay}s</Text>}
                 </Pressable>
               </View>
             </View>

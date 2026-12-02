@@ -17,7 +17,7 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import HomeUpcomingEvents from '@/components/HomeUpcomingEvents';
 import HomeGroups from '@/components/HomeGroups';
-import { listLibraryMedia, type LibraryMedia } from '@/services/demo-api';
+import type { LibraryMedia } from '@/services/demo-api';
 import { loadSavedVlogs } from '@/storage/vlogs';
 import { useAppTheme } from '@/theme/AppTheme';
 
@@ -40,17 +40,14 @@ export default function HomeScreen() {
   const { colors } = useAppTheme();
   const styles = createStyles(colors);
   const [groupActions, setGroupActions] = useState(false);
-  const [latestMedia, setLatestMedia] = useState<LibraryMedia | null>(null);
   const [latestVlog, setLatestVlog] = useState<LibraryMedia | null>(null);
   const refreshLatestMedia = useCallback(() => {
-    void Promise.all([listLibraryMedia(), loadSavedVlogs()]).then(([items, vlogs]) => {
-      setLatestMedia(items[0] ?? null);
+    void loadSavedVlogs().then(vlogs => {
       const latest = vlogs[0]
         ? { id: vlogs[0].id, kind: 'video' as const, caption: vlogs[0].caption, capturedAt: vlogs[0].capturedAt, uri: vlogs[0].uri }
-        : items.find(item => item.kind === 'video') ?? null;
+        : null;
       setLatestVlog(latest);
     }).catch(() => {
-      setLatestMedia(null);
       setLatestVlog(null);
     });
   }, []);
@@ -84,17 +81,6 @@ export default function HomeScreen() {
         <Pressable style={styles.mediaCard} accessibilityRole="button" accessibilityLabel="Open My Vlogs" onPress={() => router.push('/my-vlogs')}>
           <HomeMediaPreview item={latestVlog} />
           <View style={styles.mediaCardText}><Text style={styles.mediaTitle}>My Vlogs</Text><Text style={styles.mediaSubtitle}>{latestVlog ? 'Latest personal vlog' : 'No personal vlogs yet'}</Text></View>
-          <Ionicons name="chevron-forward" size={21} color={colors.mutedText} />
-        </Pressable>
-
-        <Pressable
-          style={styles.mediaCard}
-          accessibilityRole="button"
-          accessibilityLabel="Open your photo library"
-          onPress={() => router.push('/photos')}
-        >
-          <HomeMediaPreview item={latestMedia} />
-          <View style={styles.mediaCardText}><Text style={styles.mediaTitle}>{latestMedia ? 'Latest media' : 'Photo Library'}</Text><Text style={styles.mediaSubtitle}>{latestMedia ? new Date(latestMedia.capturedAt).toLocaleDateString() : 'Upload photos and videos'}</Text></View>
           <Ionicons name="chevron-forward" size={21} color={colors.mutedText} />
         </Pressable>
 

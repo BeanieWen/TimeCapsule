@@ -197,7 +197,6 @@ export default function MyVlogsScreen() {
           }
         }}
       >
-        <TimelineScrollbar index={index} count={hours.length} />
         <Pressable style={styles.card} onPress={event => {
           if (!post || editor) return;
           changeHour(event.nativeEvent.locationX < stageWidth / 2 ? -1 : 1);
@@ -205,6 +204,14 @@ export default function MyVlogsScreen() {
           <View style={styles.profileRow}>
             <ProfileAvatar uri={profile.photoUri} size={42} />
             <Text style={styles.name} numberOfLines={1}>{profile.name}</Text>
+            {post && <View style={styles.cardActions}>
+              <Pressable disabled={mutating} style={styles.iconAction} onPress={() => setEditor({ id: post.id, caption: post.caption })} hitSlop={8} accessibilityRole="button" accessibilityLabel="Edit vlog caption">
+                <Ionicons name="create-outline" size={21} color="#465FA5" />
+              </Pressable>
+              <Pressable disabled={mutating} style={styles.iconAction} onPress={confirmDelete} hitSlop={8} accessibilityRole="button" accessibilityLabel="Delete this vlog">
+                <Ionicons name="trash-outline" size={21} color="#B5414E" />
+              </Pressable>
+            </View>}
           </View>
           <View style={[styles.videoFrame, !post && styles.emptyFrame, isCurrentBlank && styles.currentEmptyFrame]}>
             {post && isFocused && !editor && <VlogVideo key={post.id + post.uri} uri={post.uri} />}
@@ -217,22 +224,10 @@ export default function MyVlogsScreen() {
             )}
           </View>
         </Pressable>
+        <TimelineScrollbar index={index} count={hours.length} />
       </View>
 
-      <View style={styles.footer}>
-        {post && (
-          <View style={styles.savedActions}>
-            <Pressable disabled={mutating} style={styles.actionButton} onPress={() => setEditor({ id: post.id, caption: post.caption })} accessibilityRole="button" accessibilityLabel="Edit vlog caption">
-              <Ionicons name="create-outline" size={22} color="#465FA5" />
-              <Text style={styles.actionText}>Edit caption</Text>
-            </Pressable>
-            <Pressable disabled={mutating} style={styles.actionButton} onPress={confirmDelete} accessibilityRole="button" accessibilityLabel="Delete this vlog">
-              <Ionicons name="trash-outline" size={22} color="#B5414E" />
-              <Text style={styles.deleteText}>Delete</Text>
-            </Pressable>
-          </View>
-        )}
-      </View>
+      <View style={styles.footer} />
 
       <Modal transparent animationType="fade" visible={editor !== null && isFocused} onRequestClose={() => { if (!mutating) setEditor(null); }}>
         <KeyboardAvoidingView style={styles.modalBackdrop} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
@@ -278,6 +273,8 @@ const styles = StyleSheet.create({
   scrollThumb: { position: 'absolute', top: 0, bottom: 0, borderRadius: 3, backgroundColor: '#465FA5' },
   card: { borderRadius: 22, backgroundColor: '#FFFFFF', paddingBottom: 12, overflow: 'hidden' },
   profileRow: { flexDirection: 'row', alignItems: 'center', gap: 12, padding: 16 },
+  cardActions: { flexDirection: 'row', alignItems: 'center', gap: 8, marginLeft: 'auto' },
+  iconAction: { width: 38, height: 38, borderRadius: 19, alignItems: 'center', justifyContent: 'center', backgroundColor: '#EEF1FA' },
   name: { flex: 1, color: '#262D42', fontSize: 16, fontWeight: '600' },
   videoFrame: { aspectRatio: 16 / 9, marginHorizontal: 12, borderRadius: 14, overflow: 'hidden', backgroundColor: '#151825' },
   emptyFrame: { backgroundColor: '#EFF0F4' },
@@ -290,7 +287,6 @@ const styles = StyleSheet.create({
   clock: { color: '#FFFFFF', fontSize: 19, fontWeight: 'bold', textShadowColor: '#000000', textShadowRadius: 7 },
   caption: { color: '#FFFFFF', fontSize: 14, textAlign: 'center', paddingHorizontal: 20, textShadowColor: '#000000', textShadowRadius: 7 },
   footer: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12, paddingHorizontal: 20, paddingTop: 12, paddingBottom: 14 },
-  savedActions: { flex: 1, alignItems: 'flex-start', gap: 4 },
   actionButton: { minHeight: 44, paddingHorizontal: 10, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 7 },
   actionText: { fontSize: 14, fontWeight: '600', color: '#465FA5' },
   deleteText: { fontSize: 14, color: '#B5414E' },
