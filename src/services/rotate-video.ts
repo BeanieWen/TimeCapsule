@@ -3,6 +3,10 @@ import { fetch } from 'expo/fetch';
 import { Platform } from 'react-native';
 
 export function deleteTemporaryVideo(uri: string) {
+  if (uri.startsWith('blob:')) {
+    try { globalThis.URL.revokeObjectURL(uri); } catch (error) { console.warn('Unable to release temporary browser video', error); }
+    return;
+  }
   try {
     const file = new File(uri);
     if (file.exists) file.delete();
@@ -47,8 +51,13 @@ export async function rotateVideo(uri: string, signal: AbortSignal): Promise<str
     if (!response.headers.get('content-type')?.startsWith('video/mp4')) {
       throw new Error('The backend did not return an MP4 video. Check the backend address.');
     }
-    const bytes = await response.bytes();
     if (controller.signal.aborted) throw new Error('Video processing was cancelled.');
+    if (Platform.OS === 'web') {
+      const blob = await response.blob();
+      if (!blob.size) throw new Error('The backend returned an empty video. Please try again.');
+      return globalThis.URL.createObjectURL(blob);
+    }
+    const bytes = await response.bytes();
     if (!bytes.length) throw new Error('The backend returned an empty video. Please try again.');
     output = new File(Paths.cache, `rotated-${Date.now()}-${Math.random().toString(36).slice(2)}.mp4`);
     output.write(bytes);
