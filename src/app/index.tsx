@@ -31,6 +31,13 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 // These represent the different stages of signup.
 type Step = 'email' | 'verify' | 'profile' | 'done' | 'login' | null;
 
+function passwordRequirementError(password: string): string {
+  if (password.length < 8) return 'Password must be at least 8 characters.';
+  if (!/[A-Za-z]/.test(password)) return 'Password must include at least one letter.';
+  if (!/\d/.test(password)) return 'Password must include at least one number.';
+  return '';
+}
+
 // Reusable button
 function MainButton({
   title,
@@ -53,6 +60,7 @@ export default function WelcomeScreen() {
 
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [retypePassword, setRetypePassword] = useState('');
   const [name, setName] = useState('');
   const [birthday, setBirthday] = useState('');
   const [photoUri, setPhotoUri] = useState<string | null>(null);
@@ -64,6 +72,7 @@ export default function WelcomeScreen() {
   function startSignup() {
     setEmail('');
     setPassword('');
+    setRetypePassword('');
     setName('');
     setBirthday('');
     setPhotoUri(null);
@@ -87,11 +96,19 @@ export default function WelcomeScreen() {
 
   // STEP 2: Password authentication and email verification
   function nextFromPassword() {
-    if (password.length < 8 || !/[A-Za-z]/.test(password) || !/\d/.test(password)) {
+    const requirementError = passwordRequirementError(password);
+    if (requirementError) {
+      setAuthError(requirementError);
       Alert.alert(
         'Invalid Password',
-        'Use at least 8 characters with both letters and numbers.'
+        `${requirementError} Use at least 8 characters with both letters and numbers.`
       );
+      return;
+    }
+
+    if (password !== retypePassword) {
+      setAuthError('Passwords do not match.');
+      Alert.alert('Passwords do not match', 'Retype the same password in both fields.');
       return;
     }
 
@@ -104,6 +121,7 @@ export default function WelcomeScreen() {
             return;
           }
           setPassword('');
+          setRetypePassword('');
           setAuthError('');
           setStep('profile');
         })
@@ -317,6 +335,7 @@ async function completeProfile() {
           onPress={() => {
             setEmail('');
             setPassword('');
+            setRetypePassword('');
             setStep('login');
           }}
         >
@@ -414,13 +433,28 @@ async function completeProfile() {
                   </Text>
 
                   {!verificationSent && (
-                    <TextInput
-                      style={styles.input}
-                      placeholder="At least 8 characters"
-                      secureTextEntry
-                      value={password}
-                      onChangeText={setPassword}
-                    />
+                    <>
+                      <TextInput
+                        style={styles.input}
+                        placeholder="Password"
+                        placeholderTextColor="#737B8C"
+                        secureTextEntry
+                        value={password}
+                        onChangeText={value => { setPassword(value); setAuthError(''); }}
+                        accessibilityLabel="Password"
+                      />
+                      <TextInput
+                        style={styles.input}
+                        placeholder="Retype password"
+                        placeholderTextColor="#737B8C"
+                        secureTextEntry
+                        value={retypePassword}
+                        onChangeText={value => { setRetypePassword(value); setAuthError(''); }}
+                        accessibilityLabel="Retype password"
+                      />
+                      {!!passwordRequirementError(password) && <Text style={styles.authError}>{passwordRequirementError(password)}</Text>}
+                      {!!retypePassword && password !== retypePassword && <Text style={styles.authError}>Passwords do not match.</Text>}
+                    </>
                   )}
 
                   {verificationSent && (
