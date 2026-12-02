@@ -45,7 +45,12 @@ export async function loadSavedVlogs(): Promise<SavedVlog[]> {
 
 export async function savePersonalVlog(capturedAt: string, createPost: () => Promise<SavedVlog>, groupIds: string[] = [], requestId?: string) {
   const profile = await ensureDemoProfile();
-  if (hasVlogForHour((await loadSavedVlogs()).filter(post => post.id !== requestId), capturedAt)) return { saved: false } as const;
+  // Do not fetch the whole remote library before uploading. On mobile PWAs
+  // that extra request can remain pending while the clip is being prepared,
+  // leaving the Add button stuck on “Adding…”. The API enforces the same
+  // one-vlog-per-hour rule atomically and returns 409 when necessary.
+  const legacyKey = `${VLOG_POSTS_KEY}:${profile.id}`;
+  if (hasVlogForHour((await loadLocalVlogs(legacyKey)).filter(post => post.id !== requestId), capturedAt)) return { saved: false } as const;
   const post = await createPost();
   try {
     return { saved: true, post: await uploadSharedVlog(post, groupIds, profile.id) } as const;

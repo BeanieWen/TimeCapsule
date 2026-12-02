@@ -129,6 +129,7 @@ export async function uploadSharedVlog(post: SavedVlog, groupIds: string[], user
   const form = new FormData();
   if (Platform.OS === 'web') {
     const response = await globalThis.fetch(post.uri);
+    if (!response.ok) throw new Error('The recorded clip could not be read from this device. Please record it again.');
     form.append('file', await response.blob(), `vlog-${post.id}.mp4`);
   } else {
     form.append('file', new File(post.uri));
