@@ -20,10 +20,12 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import RecordButton from '@/components/RecordButton';
+import WebCameraView, { type WebCameraHandle } from '@/components/WebCameraView';
 import { uploadLibraryMedia } from '@/services/demo-api';
 
 type ZoomPreset = '0.5' | '1' | '2';
 type TimerDelay = 0 | 3 | 5;
+type CameraController = WebCameraHandle;
 
 function formatClock(date: Date): string {
   return date.toLocaleTimeString('en-US', {
@@ -59,7 +61,7 @@ function NavItem({
 
 export default function VlogScreen() {
   const { groupId } = useLocalSearchParams<{ groupId?: string }>();
-  const cameraRef = useRef<CameraView>(null);
+  const cameraRef = useRef<CameraController | null>(null);
   const requested = useRef(false);
   const recordingRef = useRef(false);
   const fillAnimationRef = useRef<Animated.CompositeAnimation | null>(null);
@@ -272,21 +274,33 @@ export default function VlogScreen() {
             <Pressable style={styles.cancelButton} onPress={cancelRecording} accessibilityRole="button" accessibilityLabel={recording ? 'Stop recording and choose what to do' : 'Cancel recording'}>
               <Ionicons name="close" size={30} color="#FFFFFF" />
             </Pressable>
-            <CameraView
-              key={facing}
-              ref={cameraRef}
-              style={styles.fill}
-              facing={facing}
-              mode="video"
-              mute={false}
-              zoom={cameraZoom}
-              selectedLens={selectedLens}
-              enableTorch={torch && facing === 'back'}
-              videoQuality="720p"
-              responsiveOrientationWhenOrientationLocked
-              onCameraReady={() => { void onCameraReady(); }}
-              onMountError={e => Alert.alert('Camera error', e.message)}
-            />
+            {Platform.OS === 'web' ? (
+              <WebCameraView
+                key={facing}
+                ref={cameraRef}
+                style={styles.fill}
+                facing={facing}
+                enableTorch={torch && facing === 'back'}
+                onCameraReady={() => { void onCameraReady(); }}
+                onMountError={e => Alert.alert('Camera error', e.message)}
+              />
+            ) : (
+              <CameraView
+                key={facing}
+                ref={cameraRef as never}
+                style={styles.fill}
+                facing={facing}
+                mode="video"
+                mute={false}
+                zoom={cameraZoom}
+                selectedLens={selectedLens}
+                enableTorch={torch && facing === 'back'}
+                videoQuality="720p"
+                responsiveOrientationWhenOrientationLocked
+                onCameraReady={() => { void onCameraReady(); }}
+                onMountError={e => Alert.alert('Camera error', e.message)}
+              />
+            )}
 
             {/* Rotated clock stays centered. The recording indicator sits above it
                 in landscape coordinates (screen-right in portrait).
