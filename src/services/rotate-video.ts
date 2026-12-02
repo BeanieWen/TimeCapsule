@@ -25,7 +25,7 @@ export async function rotateVideo(uri: string, signal: AbortSignal): Promise<str
   const timeout = setTimeout(() => {
     timedOut = true;
     controller.abort();
-  }, 90_000);
+  }, 180_000);
   let output: File | undefined;
 
   try {

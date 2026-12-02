@@ -19,8 +19,8 @@ from demo import create_demo_router
 
 app = FastAPI(title="TimeCapsule LAN demo")
 logger = logging.getLogger("uvicorn.error")
-MAX_UPLOAD_BYTES = 32 * 1024 * 1024
-MAX_DURATION = 3.5  # Allow container/audio rounding around a 3-second recording.
+MAX_UPLOAD_BYTES = 128 * 1024 * 1024
+MAX_DURATION = 60.5  # Allow container/audio rounding around a 60-second recording.
 
 # GitHub Pages hosts the frontend on a different origin than the API. Set
 # CORS_ORIGINS to the exact Pages origin in production, for example:
@@ -159,7 +159,7 @@ def validate_source(info: dict) -> tuple[int, int]:
         raise HTTPException(422, "The recording resolution is too large.")
     length = duration(info)
     if not math.isfinite(length) or not 0 < length <= MAX_DURATION:
-        raise HTTPException(422, "Upload a 3-second vlog recording.")
+        raise HTTPException(422, "Upload a vlog recording up to 60 seconds long.")
     return landscape_width, landscape_height
 
 
@@ -238,7 +238,7 @@ def rotate_upload(file: UploadFile) -> FileResponse:
             while chunk := file.file.read(1024 * 1024):
                 total += len(chunk)
                 if total > MAX_UPLOAD_BYTES:
-                    raise HTTPException(413, "The recording exceeds the 32 MB limit.")
+                    raise HTTPException(413, "The recording exceeds the 128 MB limit.")
                 target.write(chunk)
         if total == 0:
             raise HTTPException(422, "The recording is empty.")

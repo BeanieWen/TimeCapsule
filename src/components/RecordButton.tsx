@@ -17,11 +17,12 @@ export default function RecordButton({
       onPress={onPress}
       accessibilityRole="button"
       accessibilityLabel={accessibilityLabel}
-      style={[styles.button, { width: size, height: size * 0.48, borderRadius: size * 0.24 }, disabled && styles.disabled]}
+      style={[styles.button, { width: size, height: size, borderRadius: size / 2 }, disabled && styles.disabled]}
     >
-      <View style={[styles.pill, { width: size, height: size * 0.48, borderRadius: size * 0.24 }]}>
-        <View style={[styles.redHalf, { width: size * 0.5 }]} />
-        <View style={styles.whiteHalf} />
+      <View style={[styles.outerRing, { width: size * 0.82, height: size * 0.82, borderRadius: size * 0.41 }]}>
+        <View style={[styles.innerRing, { width: size * 0.6, height: size * 0.6, borderRadius: size * 0.3 }]}>
+          <View style={[styles.center, { width: size * 0.42, height: size * 0.42, borderRadius: size * 0.21 }]} />
+        </View>
       </View>
     </Pressable>
   );
@@ -29,8 +30,8 @@ export default function RecordButton({
 
 const styles = StyleSheet.create({
   button: { alignItems: 'center', justifyContent: 'center' },
-  pill: { flexDirection: 'row', overflow: 'hidden', borderWidth: 2, borderColor: '#E0202A', backgroundColor: '#FFFFFF' },
-  redHalf: { height: '100%', backgroundColor: '#E0202A' },
-  whiteHalf: { flex: 1, height: '100%', backgroundColor: '#FFFFFF' },
+  outerRing: { alignItems: 'center', justifyContent: 'center', borderWidth: 3, borderColor: '#FF3038', backgroundColor: '#FFFFFF' },
+  innerRing: { alignItems: 'center', justifyContent: 'center', backgroundColor: '#FFFFFF' },
+  center: { backgroundColor: '#FF3038' },
   disabled: { opacity: 0.45 },
 });

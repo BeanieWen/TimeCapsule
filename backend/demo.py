@@ -88,6 +88,11 @@ class DemoStore:
                     invited_at REAL NOT NULL,
                     PRIMARY KEY(group_id, email)
                 );
+                CREATE TABLE IF NOT EXISTS library_media (
+                    id TEXT PRIMARY KEY, user_id TEXT NOT NULL REFERENCES profiles(id) ON DELETE CASCADE,
+                    kind TEXT NOT NULL, caption TEXT NOT NULL, captured_at TEXT NOT NULL,
+                    file TEXT NOT NULL, content_type TEXT NOT NULL
+                );
             """)
 
     @contextmanager
@@ -384,8 +389,8 @@ def create_demo_router(root: Path, validate_video: Callable[[Path], None]) -> AP
             with target.open("wb") as destination:
                 while chunk := file.file.read(1024 * 1024):
                     total += len(chunk)
-                    if total > 32 * 1024 * 1024:
-                        raise HTTPException(413, "The recording exceeds the 32 MB limit.")
+                    if total > 128 * 1024 * 1024:
+                        raise HTTPException(413, "The recording exceeds the 128 MB limit.")
                     destination.write(chunk)
             if not total:
                 raise HTTPException(422, "The recording is empty.")
@@ -441,5 +446,71 @@ def create_demo_router(root: Path, validate_video: Callable[[Path], None]) -> AP
             if row is None:
                 raise HTTPException(404, "This video is no longer available to your profile.")
         return FileResponse(store.media / row["file"], media_type="video/mp4", headers={"Cache-Control": "no-store"})
+
+    @router.get("/library")
+    def library(x_demo_user: str = Header()):
+        with store.connect() as db:
+            user = store.user(db, x_demo_user)
+            rows = db.execute("SELECT * FROM library_media WHERE user_id=? ORDER BY captured_at DESC", (x_demo_user,)).fetchall()
+            vlogs = db.execute("SELECT * FROM vlogs WHERE user_id=? ORDER BY captured_at DESC", (x_demo_user,)).fetchall()
+            media = [{"id": row["id"], "kind": row["kind"], "caption": row["caption"], "capturedAt": row["captured_at"], "uri": f'/demo/library/{row["id"]}/file?userId={x_demo_user}'} for row in rows]
+            media.extend({"id": row["id"], "kind": "video", "caption": row["caption"], "capturedAt": row["captured_at"], "uri": f'/demo/vlogs/{row["id"]}/video?userId={x_demo_user}'} for row in vlogs)
+            return sorted(media, key=lambda item: item["capturedAt"], reverse=True)
+
+    @router.post("/library", status_code=201)
+    def upload_library_media(file: UploadFile, kind: str = Form(), caption: str = Form(default=""), capturedAt: str = Form(default=""), x_demo_user: str = Header()):
+        if kind not in {"photo", "video"}:
+            raise HTTPException(422, "Choose a photo or video.")
+        content_type = file.content_type or "application/octet-stream"
+        if (kind == "photo" and not content_type.startswith("image/")) or (kind == "video" and not content_type.startswith("video/")):
+            raise HTTPException(422, "The uploaded file type does not match its media category.")
+        try:
+            captured = datetime.fromisoformat(capturedAt.replace("Z", "+00:00")) if capturedAt else datetime.now(timezone.utc)
+            if captured.tzinfo is None:
+                captured = captured.replace(tzinfo=timezone.utc)
+            captured = captured.astimezone(timezone.utc).isoformat()
+        except (TypeError, ValueError):
+            raise HTTPException(422, "The media timestamp is invalid.")
+        extension = (content_type.split("/", 1)[-1].split(";", 1)[0] or "bin").replace("+", "-")
+        media_id = str(uuid.uuid4())
+        filename = f"library-{media_id}.{extension}"
+        target = store.media / filename
+        try:
+            total = 0
+            with target.open("wb") as destination:
+                while chunk := file.file.read(1024 * 1024):
+                    total += len(chunk)
+                    if total > 128 * 1024 * 1024:
+                        raise HTTPException(413, "This media file exceeds the 128 MB limit.")
+                    destination.write(chunk)
+            if not total:
+                raise HTTPException(422, "The uploaded file is empty.")
+            with store.connect() as db:
+                store.user(db, x_demo_user)
+                db.execute("INSERT INTO library_media VALUES(?,?,?,?,?,?,?)", (media_id, x_demo_user, kind, caption.strip()[:140], captured, filename, content_type))
+            return {"id": media_id, "kind": kind, "caption": caption.strip()[:140], "capturedAt": captured, "uri": f"/demo/library/{media_id}/file?userId={x_demo_user}"}
+        except Exception:
+            target.unlink(missing_ok=True)
+            raise
+        finally:
+            file.file.close()
+
+    @router.get("/library/{media_id}/file")
+    def library_file(media_id: str, userId: str):
+        with store.connect() as db:
+            row = db.execute("SELECT * FROM library_media WHERE id=? AND user_id=?", (media_id, userId)).fetchone()
+            if row is None:
+                raise HTTPException(404, "This media is no longer available.")
+        return FileResponse(store.media / row["file"], media_type=row["content_type"], headers={"Cache-Control": "no-store"})
+
+    @router.delete("/library/{media_id}")
+    def delete_library_media(media_id: str, x_demo_user: str = Header()):
+        with store.connect() as db:
+            row = db.execute("SELECT * FROM library_media WHERE id=? AND user_id=?", (media_id, x_demo_user)).fetchone()
+            if row is None:
+                raise HTTPException(404, "This media is no longer available.")
+            db.execute("DELETE FROM library_media WHERE id=?", (media_id,))
+        (store.media / row["file"]).unlink(missing_ok=True)
+        return {"ok": True}
 
     return router

@@ -30,7 +30,7 @@ export async function demoRequest<T>(path: string, options: { method?: string; b
   const saved = options.userId === undefined ? await AsyncStorage.getItem(DEMO_PROFILE_KEY) : null;
   const userId = options.userId === undefined ? (saved ? JSON.parse(saved).id as string | undefined : undefined) : options.userId;
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), options.body instanceof FormData ? 90_000 : 20_000);
+  const timer = setTimeout(() => controller.abort(), options.body instanceof FormData ? 180_000 : 20_000);
   try {
     const response = await fetch(`${demoBaseUrl()}/demo${path}`, {
       method: options.method ?? 'GET', signal: controller.signal,
@@ -51,6 +51,25 @@ export async function demoRequest<T>(path: string, options: { method?: string; b
 export const normalizeProfile = (profile: DemoProfile): DemoProfile => ({ ...profile, photoUri: profile.photoUri ? mediaUrl(profile.photoUri) : null });
 export const normalizeGroup = (group: DemoGroup): DemoGroup => ({ ...group, members: group.members.map(member => ({ ...member, photoUri: member.photoUri ? mediaUrl(member.photoUri) : null })) });
 export const normalizeVlog = (post: SavedVlog): SavedVlog => ({ ...post, uri: mediaUrl(post.uri) });
+export type LibraryMedia = { id: string; kind: 'photo' | 'video'; caption: string; capturedAt: string; uri: string };
+export const normalizeLibraryMedia = (item: LibraryMedia): LibraryMedia => ({ ...item, uri: mediaUrl(item.uri) });
+
+export async function listLibraryMedia(): Promise<LibraryMedia[]> {
+  return (await demoRequest<LibraryMedia[]>('/library')).map(normalizeLibraryMedia);
+}
+
+export async function uploadLibraryMedia(uri: string, kind: 'photo' | 'video', capturedAt = new Date().toISOString(), caption = ''): Promise<LibraryMedia> {
+  const form = new FormData();
+  form.append('file', new File(uri));
+  form.append('kind', kind);
+  form.append('capturedAt', capturedAt);
+  form.append('caption', caption);
+  return normalizeLibraryMedia(await demoRequest<LibraryMedia>('/library', { method: 'POST', body: form }));
+}
+
+export async function deleteLibraryMedia(id: string): Promise<void> {
+  await demoRequest(`/library/${id}`, { method: 'DELETE' });
+}
 
 export async function listGroups(): Promise<DemoGroup[]> {
   return (await demoRequest<DemoGroup[]>('/groups')).map(normalizeGroup);

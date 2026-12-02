@@ -19,6 +19,8 @@ import {
   View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import RecordButton from '@/components/RecordButton';
+import { uploadLibraryMedia } from '@/services/demo-api';
 
 type ZoomPreset = '0.5' | '1' | '2';
 type TimerDelay = 0 | 3 | 5;
@@ -76,6 +78,7 @@ export default function VlogScreen() {
   const [torch, setTorch] = useState(false);
   const [delay, setDelay] = useState<TimerDelay>(0);
   const [countdown, setCountdown] = useState<number | null>(null);
+  const [snapshotBusy, setSnapshotBusy] = useState(false);
 
   useEffect(() => {
     const clockInterval = setInterval(() => setClock(new Date()), 1000);
@@ -126,13 +129,13 @@ export default function VlogScreen() {
     progress.setValue(0);
 
     try {
-      // The native camera creates the file. The visual 3-second fill
+      // The native camera creates the file. The visual 60-second fill
       // runs in parallel, and we navigate only after BOTH are finished.
-      const recordingPromise = cameraRef.current.recordAsync({ maxDuration: 3 });
+      const recordingPromise = cameraRef.current.recordAsync({ maxDuration: 60 });
       const fillPromise = new Promise<boolean>((resolve) => {
         const animation = Animated.timing(progress, {
           toValue: 1,
-          duration: 3000,
+          duration: 60000,
           easing: Easing.linear,
           useNativeDriver: false, // Width animations require the JS driver.
         });
@@ -183,6 +186,21 @@ export default function VlogScreen() {
     }, 1000);
   }
 
+  async function takeSnapshot() {
+    if (!ready || busy || snapshotBusy || !cameraRef.current) return;
+    setSnapshotBusy(true);
+    try {
+      const photo = await cameraRef.current.takePictureAsync({ quality: 0.9, skipProcessing: false });
+      if (!photo?.uri) throw new Error('The snapshot could not be created.');
+      await uploadLibraryMedia(photo.uri, 'photo');
+      Alert.alert('Snapshot saved', 'The photo was added to your Photo Library.');
+    } catch (error) {
+      Alert.alert('Snapshot failed', error instanceof Error ? error.message : 'Please try again.');
+    } finally {
+      setSnapshotBusy(false);
+    }
+  }
+
   function cycleTimer() {
     setDelay(current => current === 0 ? 3 : current === 3 ? 5 : 0);
   }
@@ -227,7 +245,7 @@ export default function VlogScreen() {
         ) : !permissionsGranted ? (
           <View style={styles.permissionPane}>
             <Ionicons name="videocam-outline" size={54} color="white" />
-            <Text style={styles.permissionText}>Camera and microphone are needed for 3-second vlogs.</Text>
+            <Text style={styles.permissionText}>Camera and microphone are needed for vlogs up to 60 seconds.</Text>
             <Pressable style={styles.permissionButton} onPress={() => { void retryPermissions(); }}>
               <Text style={styles.permissionButtonText}>Allow Camera & Microphone</Text>
             </Pressable>
@@ -251,7 +269,7 @@ export default function VlogScreen() {
               onMountError={e => Alert.alert('Camera error', e.message)}
             />
 
-            {/* Rotated clock stays centered. The pill sits above it
+            {/* Rotated clock stays centered. The recording indicator sits above it
                 in landscape coordinates (screen-right in portrait).
                 These are UI overlays; neither is written to the MP4. */}
             <View pointerEvents="none" style={styles.clockOverlay}>
@@ -299,18 +317,19 @@ export default function VlogScreen() {
                 >
                   <Ionicons name={torch ? 'flash' : 'flash-off-outline'} size={27} color={torch ? '#FFD570' : 'white'} />
                 </Pressable>
-                <Pressable style={styles.toolButton} disabled={busy} onPress={cycleTimer} accessibilityLabel="Set timer">
+                <Pressable style={styles.toolButton} disabled={busy || snapshotBusy} onPress={cycleTimer} accessibilityLabel="Set timer">
                   <Ionicons name="timer-outline" size={27} color="white" />
                   {delay !== 0 && <Text style={styles.timerText}>{delay}s</Text>}
                 </Pressable>
-                <Pressable
-                  style={[styles.shutter, (!ready || busy) && styles.disabled]}
-                  disabled={!ready || busy}
-                  onPress={startCapture}
-                  accessibilityLabel="Record 3-second vlog"
-                >
-                  <View style={styles.pillMark}><View style={styles.pillRed} /><View style={styles.pillWhite} /></View>
+                <Pressable style={styles.toolButton} disabled={busy || snapshotBusy} onPress={() => { void takeSnapshot(); }} accessibilityLabel="Take snapshot">
+                  <Ionicons name="camera-outline" size={27} color={snapshotBusy ? '#777777' : 'white'} />
                 </Pressable>
+                <RecordButton
+                  onPress={startCapture}
+                  disabled={!ready || busy}
+                  accessibilityLabel="Record vlog up to 60 seconds"
+                  size={78}
+                />
                 <Pressable
                   style={styles.flipButton}
                   disabled={busy}
@@ -363,11 +382,6 @@ const styles = StyleSheet.create({
   captureRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-around', paddingHorizontal: 8 },
   toolButton: { width: 38, height: 56, alignItems: 'center', justifyContent: 'center' },
   timerText: { color: '#FFFFFF', fontSize: 10 },
-  shutter: { width: 80, height: 80, borderRadius: 40, borderWidth: 4, borderColor: '#FFFFFF', backgroundColor: 'rgba(0,0,0,0.35)', alignItems: 'center', justifyContent: 'center' },
-  disabled: { opacity: 0.5 },
-  pillMark: { width: 46, height: 24, borderRadius: 12, flexDirection: 'row', overflow: 'hidden', borderWidth: 2, borderColor: '#FFFFFF', transform: [{ rotate: '-35deg' }] },
-  pillRed: { backgroundColor: '#DC4A55', width: '50%' },
-  pillWhite: { backgroundColor: '#FFFFFF', flex: 1 },
   flipButton: { width: 44, height: 56, alignItems: 'center', justifyContent: 'center' },
   bottomNav: { height: 68, backgroundColor: '#FFFFFF', borderTopWidth: 2, borderTopColor: '#D8DBE2', flexDirection: 'row', alignItems: 'center', justifyContent: 'space-around' },
   navItem: { width: 48, height: 48, borderRadius: 16, alignItems: 'center', justifyContent: 'center' },

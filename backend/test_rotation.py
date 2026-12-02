@@ -247,7 +247,7 @@ class RotationTests(unittest.TestCase):
         self.assertEqual(self.upload(source).status_code, 200)
 
     def test_rejects_wrong_ratio_and_duration(self):
-        for name, size, length in [("square", "100x100", "3"), ("long", "90x160", "4")]:
+        for name, size, length in [("square", "100x100", "3"), ("long", "90x160", "61")]:
             with self.subTest(name=name):
                 source = self.root / f"{name}.mp4"
                 self.ffmpeg("-f", "lavfi", "-i", f"color=gray:s={size}:d={length}", "-c:v", "libx264", str(source))
