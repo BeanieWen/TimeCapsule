@@ -64,6 +64,7 @@ export default function VlogScreen() {
   const recordingRef = useRef(false);
   const fillAnimationRef = useRef<Animated.CompositeAnimation | null>(null);
   const fillResolveRef = useRef<((finished: boolean) => void) | null>(null);
+  const openCancelChoiceRef = useRef(false);
   const [progress] = useState(() => new Animated.Value(0));
   const countdownRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const [cameraPermission, requestCameraPermission] = useCameraPermissions();
@@ -154,8 +155,9 @@ export default function VlogScreen() {
       if (video?.uri) {
         router.replace({
           pathname: '/vlog-review',
-          params: { uri: video.uri, capturedAt: start.toISOString(), ...(groupId ? { groupId } : {}) },
+          params: { uri: video.uri, capturedAt: start.toISOString(), ...(groupId ? { groupId } : {}), ...(openCancelChoiceRef.current ? { showCancelChoice: '1' } : {}) },
         });
+        openCancelChoiceRef.current = false;
       } else {
         Alert.alert('No recording', 'Please try again.');
       }
@@ -191,13 +193,25 @@ export default function VlogScreen() {
     }, 1000);
   }
 
-  function stopCapture() {
+  function stopCapture(openCancelChoice = false) {
     if (!recording || !cameraRef.current) return;
+    openCancelChoiceRef.current = openCancelChoice;
     cameraRef.current.stopRecording();
     fillAnimationRef.current?.stop();
     fillAnimationRef.current = null;
     fillResolveRef.current?.(true);
     fillResolveRef.current = null;
+  }
+
+  function cancelRecording() {
+    if (recording) {
+      stopCapture(true);
+      return;
+    }
+    if (countdownRef.current) clearInterval(countdownRef.current);
+    countdownRef.current = null;
+    setCountdown(null);
+    router.back();
   }
 
   async function takeSnapshot() {
@@ -267,6 +281,9 @@ export default function VlogScreen() {
           </View>
         ) : (
           <>
+            <Pressable style={styles.cancelButton} onPress={cancelRecording} accessibilityRole="button" accessibilityLabel={recording ? 'Stop recording and choose what to do' : 'Cancel recording'}>
+              <Ionicons name="close" size={30} color="#FFFFFF" />
+            </Pressable>
             <CameraView
               key={facing}
               ref={cameraRef}
@@ -341,6 +358,7 @@ export default function VlogScreen() {
                 <RecordButton
                   onPress={recording ? stopCapture : startCapture}
                   disabled={!ready || countdown !== null || snapshotBusy}
+                  recording={recording}
                   accessibilityLabel={recording ? 'Stop recording' : 'Record vlog up to 60 seconds'}
                   size={78}
                 />
@@ -373,6 +391,7 @@ const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: '#FFFFFF' },
   cameraArea: { flex: 1, backgroundColor: '#181C26', overflow: 'hidden' },
   fill: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 },
+  cancelButton: { position: 'absolute', top: 20, left: 18, zIndex: 5, width: 46, height: 46, borderRadius: 23, alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(0,0,0,0.45)' },
   permissionPane: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 18, padding: 25 },
   permissionText: { color: '#FFFFFF', fontSize: 19, textAlign: 'center' },
   permissionNote: { color: '#BCC3D1', textAlign: 'center', fontSize: 12 },

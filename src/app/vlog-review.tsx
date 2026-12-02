@@ -41,14 +41,14 @@ function RecordedVideo({ uri }: { uri: string }) {
 }
 
 export default function VlogReviewScreen() {
-  const { uri, capturedAt, groupId } = useLocalSearchParams<{uri?: string; capturedAt?: string; groupId?: string}>();
+  const { uri, capturedAt, groupId, showCancelChoice } = useLocalSearchParams<{uri?: string; capturedAt?: string; groupId?: string; showCancelChoice?: string}>();
   const profile = useLocalProfile();
   const { groups, error: groupError, refresh: refreshGroups, loaded: groupsLoaded } = useDemoGroups();
   const [selectedGroups, setSelectedGroups] = useState<string[]>(() => groupId ? [groupId] : []);
   const [clipId] = useState(() => `vlog-${Date.now()}-${Math.random().toString(36).slice(2)}`);
   const [caption, setCaption] = useState('');
   const [saving, setSaving] = useState(false);
-  const [showCancelChoice, setShowCancelChoice] = useState(false);
+  const [showCancelChoiceModal, setShowCancelChoiceModal] = useState(showCancelChoice === '1');
   const savingRef = useRef(false);
   const [attempt, setAttempt] = useState(0);
   const [processed, setProcessed] = useState<{ source?: string; attempt?: number; uri?: string; error?: string }>({});
@@ -121,7 +121,7 @@ export default function VlogReviewScreen() {
 
   function discardClip() {
     if (saving) return;
-    setShowCancelChoice(false);
+    setShowCancelChoiceModal(false);
     router.replace({ pathname: '/vlog', params: groupId ? { groupId } : {} });
   }
 
@@ -129,7 +129,7 @@ export default function VlogReviewScreen() {
     <SafeAreaView style={styles.screen}>
       <KeyboardAvoidingView style={styles.flex} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
         <View style={styles.header}>
-          <Pressable disabled={saving} onPress={() => { if (uri) setShowCancelChoice(true); else discardClip(); }} accessibilityLabel="Cancel recording">
+          <Pressable disabled={saving} onPress={() => { if (uri) setShowCancelChoiceModal(true); else discardClip(); }} accessibilityLabel="Cancel recording">
             <Ionicons name="close" size={30} color="#262D42" />
           </Pressable>
           <Pressable disabled={!canSave} onPress={() => { void addToVlog(); }} accessibilityLabel="Add clip to your vlogs">
@@ -195,18 +195,18 @@ export default function VlogReviewScreen() {
           {!!groupError && <Pressable onPress={refreshGroups} accessibilityRole="button"><Text style={styles.processingError}>{groupError} Tap to retry groups.</Text></Pressable>}
         </ScrollView>
       </KeyboardAvoidingView>
-      <Modal transparent visible={showCancelChoice} animationType="fade" onRequestClose={() => setShowCancelChoice(false)}>
+      <Modal transparent visible={showCancelChoiceModal} animationType="fade" onRequestClose={() => setShowCancelChoiceModal(false)}>
         <View style={styles.choiceBackdrop}>
           <View style={styles.choiceCard} accessibilityViewIsModal>
             <Text style={styles.choiceTitle}>What would you like to do?</Text>
             <Text style={styles.choiceText}>You can discard this recording or upload it to your vlog.</Text>
-            <Pressable disabled={saving} style={styles.uploadChoice} onPress={() => { setShowCancelChoice(false); void addToVlog(); }} accessibilityRole="button">
+              <Pressable disabled={saving} style={styles.uploadChoice} onPress={() => { setShowCancelChoiceModal(false); void addToVlog(); }} accessibilityRole="button">
               <Text style={styles.uploadChoiceText}>{canSave ? 'Upload clip' : 'Preparing clip…'}</Text>
             </Pressable>
             <Pressable disabled={saving} style={styles.discardChoice} onPress={discardClip} accessibilityRole="button">
               <Text style={styles.discardChoiceText}>Discard clip</Text>
             </Pressable>
-            <Pressable disabled={saving} style={styles.keepChoice} onPress={() => setShowCancelChoice(false)} accessibilityRole="button">
+            <Pressable disabled={saving} style={styles.keepChoice} onPress={() => setShowCancelChoiceModal(false)} accessibilityRole="button">
               <Text style={styles.keepChoiceText}>Keep editing</Text>
             </Pressable>
           </View>
