@@ -1,12 +1,7 @@
 import { File, Paths } from 'expo-file-system';
 import { fetch } from 'expo/fetch';
-import { Platform } from 'react-native';
 
 export function deleteTemporaryVideo(uri: string) {
-  if (uri.startsWith('blob:')) {
-    try { globalThis.URL.revokeObjectURL(uri); } catch (error) { console.warn('Unable to release temporary browser video', error); }
-    return;
-  }
   try {
     const file = new File(uri);
     if (file.exists) file.delete();
@@ -30,19 +25,13 @@ export async function rotateVideo(uri: string, signal: AbortSignal): Promise<str
   const timeout = setTimeout(() => {
     timedOut = true;
     controller.abort();
-  }, 180_000);
+  }, 90_000);
   let output: File | undefined;
 
   try {
     const form = new FormData();
-    if (Platform.OS === 'web') {
-      const source = await globalThis.fetch(uri);
-      form.append('file', await source.blob(), `recording-${Date.now()}.mp4`);
-    } else {
-      form.append('file', new File(uri));
-    }
-    const request = Platform.OS === 'web' ? globalThis.fetch : fetch;
-    const response = await request(`${baseUrl}/rotate`, {
+    form.append('file', new File(uri));
+    const response = await fetch(`${baseUrl}/rotate`, {
       method: 'POST', body: form, signal: controller.signal,
     });
     if (!response.ok) {
@@ -52,13 +41,8 @@ export async function rotateVideo(uri: string, signal: AbortSignal): Promise<str
     if (!response.headers.get('content-type')?.startsWith('video/mp4')) {
       throw new Error('The backend did not return an MP4 video. Check the backend address.');
     }
-    if (controller.signal.aborted) throw new Error('Video processing was cancelled.');
-    if (Platform.OS === 'web') {
-      const blob = await response.blob();
-      if (!blob.size) throw new Error('The backend returned an empty video. Please try again.');
-      return globalThis.URL.createObjectURL(blob);
-    }
     const bytes = await response.bytes();
+    if (controller.signal.aborted) throw new Error('Video processing was cancelled.');
     if (!bytes.length) throw new Error('The backend returned an empty video. Please try again.');
     output = new File(Paths.cache, `rotated-${Date.now()}-${Math.random().toString(36).slice(2)}.mp4`);
     output.write(bytes);

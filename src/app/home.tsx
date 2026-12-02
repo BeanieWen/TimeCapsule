@@ -1,11 +1,10 @@
 
 import Ionicons from '@expo/vector-icons/Ionicons';
-import { useVideoPlayer, VideoView } from 'expo-video';
-import { router, useFocusEffect } from 'expo-router';
-import { useCallback, useState } from 'react';
+import { router } from 'expo-router';
+import { useState } from 'react';
 
 import {
-  Image,
+  Alert,
   Platform,
   Pressable,
   ScrollView,
@@ -17,45 +16,17 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import HomeUpcomingEvents from '@/components/HomeUpcomingEvents';
 import HomeGroups from '@/components/HomeGroups';
-import type { LibraryMedia } from '@/services/demo-api';
-import { loadSavedVlogs } from '@/storage/vlogs';
+import ProfileAvatar from '@/components/ProfileAvatar';
+import VlogPill from '@/components/VlogPill';
+import { useLocalProfile } from '@/hooks/use-local-profile';
 import { useAppTheme } from '@/theme/AppTheme';
-
-function VideoThumbnail({ uri }: { uri: string }) {
-  const { colors } = useAppTheme();
-  const styles = createStyles(colors);
-  const player = useVideoPlayer(uri, instance => { instance.loop = true; instance.muted = true; instance.play(); });
-  return <VideoView key={uri} pointerEvents="none" player={player} style={styles.latestMedia} contentFit="cover" nativeControls={false} />;
-}
-
-function HomeMediaPreview({ item }: { item: LibraryMedia | null }) {
-  const { colors } = useAppTheme();
-  const styles = createStyles(colors);
-  if (!item) return <View style={styles.mediaEmpty}><Ionicons name="images-outline" size={25} color={colors.mutedText} /><Text style={styles.mediaEmptyText}>No media yet</Text></View>;
-  if (item.kind === 'photo') return <Image source={{ uri: item.uri }} style={styles.latestMedia} resizeMode="cover" />;
-  return <VideoThumbnail uri={item.uri} />;
-}
 
 export default function HomeScreen() {
   const { colors } = useAppTheme();
-  const styles = createStyles(colors);
+  const profile = useLocalProfile();
   const [groupActions, setGroupActions] = useState(false);
-  const [latestVlog, setLatestVlog] = useState<LibraryMedia | null>(null);
-  const refreshLatestMedia = useCallback(() => {
-    void loadSavedVlogs().then(vlogs => {
-      const latest = vlogs[0]
-        ? { id: vlogs[0].id, kind: 'video' as const, caption: vlogs[0].caption, capturedAt: vlogs[0].capturedAt, uri: vlogs[0].uri }
-        : null;
-      setLatestVlog(latest);
-    }).catch(() => {
-      setLatestVlog(null);
-    });
-  }, []);
-  useFocusEffect(useCallback(() => {
-    refreshLatestMedia();
-  }, [refreshLatestMedia]));
   return (
-    <SafeAreaView style={styles.container}>
+    <SafeAreaView style={[styles.container,{backgroundColor:colors.background}]}>
 
       {/* Main scrollable content */}
       <ScrollView
@@ -66,25 +37,48 @@ export default function HomeScreen() {
         {/* HEADER */}
         <View style={styles.header}>
 
-          <Image
-            source={require('../../assets/images/timecapsule-logo.png')}
-            style={[styles.appLogo, { tintColor: colors.logoTint }]}
-            resizeMode="contain"
-            accessibilityLabel="TimeCapsule"
-          />
+          <Text style={[styles.appTitle,{color:colors.text}]}>
+            TimeCapsule
+          </Text>
+
+          <View style={styles.headerActions}>
+          <Pressable style={styles.notificationButton} onPress={() => setGroupActions(true)} accessibilityRole="button" accessibilityLabel="Create or join a vlog group"><Ionicons name="add" size={29} color="#465FA5" /></Pressable>
+          <Pressable
+            style={styles.notificationButton}
+            accessibilityRole="button"
+            accessibilityLabel="Notifications"
+            onPress={() =>
+              Alert.alert(
+                'Notifications',
+                'Your notifications will appear here.'
+              )
+            }
+          >
+            <Ionicons
+              name="notifications-outline"
+              size={27}
+              color="#262D42"
+            />
+          </Pressable>
+          </View>
 
         </View>
 
         {/* COMING UP */}
         <HomeUpcomingEvents />
 
-        <Pressable style={styles.mediaCard} accessibilityRole="button" accessibilityLabel="Open My Vlogs" onPress={() => router.push('/my-vlogs')}>
-          <HomeMediaPreview item={latestVlog} />
-          <View style={styles.mediaCardText}><Text style={styles.mediaTitle}>My Vlogs</Text><Text style={styles.mediaSubtitle}>{latestVlog ? 'Latest personal vlog' : 'No personal vlogs yet'}</Text></View>
-          <Ionicons name="chevron-forward" size={21} color={colors.mutedText} />
+        <Pressable
+          style={styles.vlogCard}
+          accessibilityRole="button"
+          accessibilityLabel="Open your vlogs"
+          onPress={() => router.push('/my-vlogs')}
+        >
+          <ProfileAvatar uri={profile.photoUri} size={54} />
+          <Text style={styles.vlogLabel}>vlog</Text>
+          <VlogPill />
         </Pressable>
 
-        <HomeGroups open={groupActions} onOpen={() => setGroupActions(true)} onClose={() => setGroupActions(false)} />
+        <HomeGroups open={groupActions} onClose={() => setGroupActions(false)} />
 
         {/* STEP COUNTER */}
         <Pressable
@@ -96,7 +90,7 @@ export default function HomeScreen() {
             <Ionicons
               name="footsteps-outline"
               size={24}
-              color={colors.primary}
+              color="#465FA5"
             />
 
             <Text style={styles.stepsTitle}>
@@ -201,10 +195,10 @@ export default function HomeScreen() {
   );
 }
 
-function createStyles(colors: ReturnType<typeof useAppTheme>['colors']) { return StyleSheet.create({
+const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: colors.background,
+    backgroundColor: '#F7F6F2',
   },
 
   scrollArea: {
@@ -213,7 +207,7 @@ function createStyles(colors: ReturnType<typeof useAppTheme>['colors']) { return
 
   content: {
     paddingHorizontal: 14,
-    paddingTop: 12,
+    paddingTop: 0,
     paddingBottom: 30,
   },
 
@@ -222,8 +216,8 @@ function createStyles(colors: ReturnType<typeof useAppTheme>['colors']) { return
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    minHeight: 68,
-    marginBottom: 20,
+    minHeight: 48,
+    marginBottom: 28,
   },
 
   appTitle: {
@@ -234,29 +228,36 @@ function createStyles(colors: ReturnType<typeof useAppTheme>['colors']) { return
       default: 'serif',
     }),
     fontWeight: Platform.OS === 'ios' ? 'normal' : 'bold',
-    color: colors.text,
+    color: '#262D42',
     letterSpacing: -1,
     flexShrink: 1,
   },
-  appLogo: {
-    width: 155,
-    height: 64,
-  },
 
-  mediaCard: {
+  notificationButton: {
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    backgroundColor: '#E9EBF3',
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  headerActions: { flexDirection: 'row', gap: 8 },
+
+  vlogCard: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 13,
-    backgroundColor: colors.surface,
-    borderRadius: 20,
-    padding: 12,
+    gap: 15,
+    backgroundColor: '#FFFFFF',
+    borderRadius: 999,
+    paddingHorizontal: 20,
+    paddingVertical: 19,
     marginBottom: 16,
   },
-  latestMedia: { width: 58, height: 58, borderRadius: 14, backgroundColor: colors.surfaceMuted }, mediaEmpty: { width: 58, height: 58, borderRadius: 14, backgroundColor: colors.iconBackground, alignItems: 'center', justifyContent: 'center' }, mediaEmptyText: { color: colors.mutedText, fontSize: 9, marginTop: 2 }, mediaCardText: { flex: 1, gap: 4 }, mediaTitle: { fontSize: 17, fontWeight: '700', color: colors.text }, mediaSubtitle: { fontSize: 12, color: colors.mutedText },
+  vlogLabel: { flex: 1, alignSelf: 'flex-start', paddingTop: 4, fontSize: 18, fontWeight: 'bold', color: '#262D42' },
 
   // STEPS CARD
   stepsCard: {
-    backgroundColor: colors.surface,
+    backgroundColor: '#FFFFFF',
     borderRadius: 18,
     padding: 20,
   },
@@ -270,7 +271,7 @@ function createStyles(colors: ReturnType<typeof useAppTheme>['colors']) { return
   stepsTitle: {
     fontSize: 18,
     fontWeight: 'bold',
-    color: colors.text,
+    color: '#262D42',
   },
 
   stepsData: {
@@ -283,30 +284,30 @@ function createStyles(colors: ReturnType<typeof useAppTheme>['colors']) { return
   stepsNumber: {
     fontSize: 36,
     fontWeight: 'bold',
-    color: colors.text,
+    color: '#262D42',
   },
 
   stepsLabel: {
     fontSize: 14,
-    color: colors.mutedText,
+    color: '#777D8C',
   },
 
   sampleText: {
     fontSize: 11,
-    color: colors.mutedText,
+    color: '#9296A3',
     marginTop: 10,
   },
 
   // BOTTOM NAVIGATION
   bottomNav: {
     height: 68,
-    backgroundColor: colors.surface,
+    backgroundColor: '#FFFFFF',
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-around',
     paddingHorizontal: 8,
     borderTopWidth: 1,
-    borderTopColor: colors.border,
+    borderTopColor: '#EEEEEE',
   },
 
   navButton: {
@@ -320,4 +321,4 @@ function createStyles(colors: ReturnType<typeof useAppTheme>['colors']) { return
   activeNavButton: {
     backgroundColor: '#E9EBF3',
   },
-}); }
+});

@@ -5,7 +5,6 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import EventDateTimeField from '@/components/EventDateTimeField';
 import type { CalendarEvent } from '@/types/calendar';
 import { calendarDay, EVENT_COLORS, validateCalendarEvent } from '@/utils/calendar';
-import { useAppTheme } from '@/theme/AppTheme';
 
 export default function CalendarEventEditor({ initialDay, initialEvent, onClose, onSave }: {
   initialDay: number;
@@ -13,8 +12,6 @@ export default function CalendarEventEditor({ initialDay, initialEvent, onClose,
   onClose: () => void;
   onSave: (event: CalendarEvent) => Promise<void>;
 }) {
-  const { colors } = useAppTheme();
-  const styles = createStyles(colors);
   const [title, setTitle] = useState(initialEvent?.title ?? '');
   const [note, setNote] = useState(initialEvent?.note ?? '');
   const [start, setStart] = useState(() => {
@@ -91,16 +88,16 @@ export default function CalendarEventEditor({ initialDay, initialEvent, onClose,
   );
 }
 
-function createStyles(colors: ReturnType<typeof useAppTheme>['colors']) { return StyleSheet.create({
-  screen: { flex: 1, backgroundColor: colors.background }, flex: { flex: 1 },
+const styles = StyleSheet.create({
+  screen: { flex: 1, backgroundColor: '#F7F6F2' }, flex: { flex: 1 },
   header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 12, paddingVertical: 6 },
   headerButton: { minWidth: 60, minHeight: 44, alignItems: 'center', justifyContent: 'center' },
-  heading: { fontSize: 18, fontWeight: '600', color: colors.text }, save: { color: colors.primary, fontSize: 16, fontWeight: '600' },
+  heading: { fontSize: 18, fontWeight: '600', color: '#262D42' }, save: { color: '#465FA5', fontSize: 16, fontWeight: '600' },
   content: { padding: 22, paddingBottom: 40, gap: 26 }, field: { gap: 10 },
-  label: { fontSize: 15, fontWeight: '600', color: colors.text },
-  input: { minHeight: 52, padding: 14, fontSize: 17, color: colors.text, backgroundColor: colors.input, borderRadius: 12, borderWidth: 1, borderColor: colors.border },
+  label: { fontSize: 15, fontWeight: '600', color: '#262D42' },
+  input: { minHeight: 52, padding: 14, fontSize: 17, color: '#262D42', backgroundColor: '#FFFFFF', borderRadius: 12, borderWidth: 1, borderColor: '#E1E4EC' },
   noteInput: { minHeight: 120, textAlignVertical: 'top' },
   colors: { flexDirection: 'row', flexWrap: 'wrap', gap: 12 },
   colorButton: { width: 44, height: 44, borderRadius: 22, borderWidth: 2, borderColor: 'transparent', alignItems: 'center', justifyContent: 'center' },
-  selectedColor: { borderColor: colors.primary }, error: { color: colors.danger, lineHeight: 21, fontSize: 14 },
-}); }
+  selectedColor: { borderColor: '#465FA5' }, error: { color: '#B5414E', lineHeight: 21, fontSize: 14 },
+});

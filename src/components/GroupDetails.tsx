@@ -46,13 +46,7 @@ export default function GroupDetails({ group, userId, onClose, onChanged, onExit
     finally { setBusy(false); }
   }
   function confirmExit(remove: boolean) {
-    const title = remove ? 'Delete group?' : 'Leave group?';
-    const message = remove ? 'This removes the group for everyone. Personal vlogs are kept.' : 'Your shared vlogs will leave this group with you. Your personal vlogs are kept.';
-    if (Platform.OS === 'web') {
-      if (window.confirm(`${title}\n\n${message}`)) void exit(remove);
-      return;
-    }
-    Alert.alert(title, message, [
+    Alert.alert(remove ? 'Delete group?' : 'Leave group?', remove ? 'This removes the group for everyone. Personal vlogs are kept.' : 'Your shared vlogs will leave this group with you. Your personal vlogs are kept.', [
       { text: 'Cancel', style: 'cancel' },
       { text: remove ? 'Delete' : 'Leave', style: 'destructive', onPress: () => { void exit(remove); } },
     ]);

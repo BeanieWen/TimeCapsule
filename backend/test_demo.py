@@ -122,25 +122,24 @@ class DemoTests(unittest.TestCase):
         self.assertEqual(response.status_code, 206)
         self.assertEqual(response.content, b'test')
 
-    def test_multiple_vlogs_per_hour_and_retry_idempotency(self):
+    def test_one_vlog_per_hour_per_user_atomic_conflict_and_retry_idempotency(self):
         group = self.group()
         vlog_id = str(uuid.uuid4())
         first = self.upload(self.a, [group['id']], vlog_id=vlog_id)
         self.assertEqual(first.status_code, 201)
         retry = self.upload(self.a, [group['id']], vlog_id=vlog_id)
         self.assertEqual(retry.status_code, 201, retry.text)
-        second = self.upload(self.a, [group['id']])
-        self.assertEqual(second.status_code, 201, second.text)
+        self.assertEqual(self.upload(self.a, [group['id']]).status_code, 409)
         self.assertEqual(self.upload(self.b, [group['id']]).status_code, 201)
-        self.assertEqual(len(list((self.root / 'media').glob('*.mp4'))), 3)
-        self.assertEqual(len(self.a.get(f'/demo/groups/{group["id"]}/vlogs').json()['posts']), 3)
+        self.assertEqual(len(list((self.root / 'media').glob('*.mp4'))), 2)
+        self.assertEqual(len(self.a.get(f'/demo/groups/{group["id"]}/vlogs').json()['posts']), 2)
 
-    def test_concurrent_uploads_from_same_profile_can_share_hour(self):
+    def test_concurrent_uploads_from_same_profile_cannot_both_claim_hour(self):
         with ThreadPoolExecutor(max_workers=2) as pool:
             results = list(pool.map(lambda _: self.upload(self.a).status_code, range(2)))
-        self.assertEqual(sorted(results), [201, 201])
-        self.assertEqual(len(self.a.get('/demo/vlogs').json()), 2)
-        self.assertEqual(len(list((self.root / 'media').glob('*.mp4'))), 2)
+        self.assertEqual(sorted(results), [201, 409])
+        self.assertEqual(len(self.a.get('/demo/vlogs').json()), 1)
+        self.assertEqual(len(list((self.root / 'media').glob('*.mp4'))), 1)
 
     def test_multi_group_save_is_atomic_if_any_group_is_unavailable(self):
         group = self.group()

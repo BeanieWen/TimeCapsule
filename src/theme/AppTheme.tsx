@@ -1,61 +1,24 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { useContext, useEffect, useMemo, useState, createContext, type ReactNode } from 'react';
-import { Platform } from 'react-native';
+import { createContext, useContext, useEffect, useMemo, useState } from 'react';
+import { ColorSchemeName, useColorScheme } from 'react-native';
 
-const THEME_KEY = 'timecapsule_dark_mode';
-
-export type AppColors = {
-  background: string;
-  surface: string;
-  surfaceMuted: string;
-  text: string;
-  mutedText: string;
-  border: string;
-  iconBackground: string;
-  input: string;
-  primary: string;
-  primaryForeground: string;
-  danger: string;
-  logoTint: string;
+export type ThemeColors = {
+  background: string; surface: string; surfaceMuted: string; input: string;
+  text: string; mutedText: string; border: string; primary: string;
+  primaryForeground: string; danger: string; iconBackground: string;
 };
 
-const lightColors: AppColors = {
-  background: '#F7F6F2', surface: '#FFFFFF', surfaceMuted: '#E9EBF3', text: '#262D42',
-  mutedText: '#777D8C', border: '#EEEEEE', iconBackground: '#E9EBF3', input: '#F0F1F5',
-  primary: '#465FA5', primaryForeground: '#FFFFFF', danger: '#C94B55', logoTint: '#262D42',
-};
+const light: ThemeColors = { background:'#F7F6F2', surface:'#FFFFFF', surfaceMuted:'#EEF0F5', input:'#F3F5FA', text:'#262D42', mutedText:'#777D8C', border:'#D9DDE7', primary:'#465FA5', primaryForeground:'#FFFFFF', danger:'#B5414E', iconBackground:'#E9EBF3' };
+const dark: ThemeColors = { background:'#171922', surface:'#232735', surfaceMuted:'#2D3242', input:'#2A2F3D', text:'#F4F6FC', mutedText:'#B8BFCE', border:'#454C60', primary:'#AFC0FF', primaryForeground:'#171922', danger:'#FF9DA8', iconBackground:'#353B4D' };
 
-const darkColors: AppColors = {
-  background: '#202226', surface: '#2D3036', surfaceMuted: '#414650', text: '#FFFFFF',
-  mutedText: '#C3C7D0', border: '#474B54', iconBackground: '#414650', input: '#383C44',
-  primary: '#FFFFFF', primaryForeground: '#262D42', danger: '#FF8A92', logoTint: '#FFFFFF',
-};
+const ThemeContext = createContext<{ colors: ThemeColors; darkMode: boolean; toggleDarkMode: () => void }>({ colors: light, darkMode: false, toggleDarkMode: () => {} });
 
-type ThemeValue = { darkMode: boolean; colors: AppColors; toggleDarkMode: () => void };
-const ThemeContext = createContext<ThemeValue | null>(null);
-
-export function AppThemeProvider({ children }: { children: ReactNode }) {
-  const [darkMode, setDarkMode] = useState(false);
-  const colors = useMemo(() => darkMode ? darkColors : lightColors, [darkMode]);
-
-  useEffect(() => {
-    void AsyncStorage.getItem(THEME_KEY).then(value => setDarkMode(value === 'true'));
-  }, []);
-
-  useEffect(() => {
-    void AsyncStorage.setItem(THEME_KEY, String(darkMode));
-    if (Platform.OS === 'web' && typeof document !== 'undefined') {
-      document.body.style.backgroundColor = colors.background;
-      document.body.style.color = colors.text;
-    }
-  }, [colors, darkMode]);
-
-  const value = useMemo(() => ({ darkMode, colors, toggleDarkMode: () => setDarkMode(current => !current) }), [colors, darkMode]);
+export function AppThemeProvider({ children }: { children: React.ReactNode }) {
+  const system = useColorScheme();
+  const [darkMode, setDarkMode] = useState(system === 'dark');
+  useEffect(() => { void AsyncStorage.getItem('timecapsule.darkMode').then(value => { if (value !== null) setDarkMode(value === 'true'); }); }, []);
+  const value = useMemo(() => ({ colors: darkMode ? dark : light, darkMode, toggleDarkMode: () => setDarkMode(value => { void AsyncStorage.setItem('timecapsule.darkMode', String(!value)); return !value; }) }), [darkMode]);
   return <ThemeContext.Provider value={value}>{children}</ThemeContext.Provider>;
 }
 
-export function useAppTheme(): ThemeValue {
-  const value = useContext(ThemeContext);
-  if (!value) throw new Error('useAppTheme must be used inside AppThemeProvider');
-  return value;
-}
+export function useAppTheme() { return useContext(ThemeContext); }

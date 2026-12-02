@@ -1,12 +1,12 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
+import { Directory, File, Paths } from 'expo-file-system';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useVideoPlayer, VideoView } from 'expo-video';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
   KeyboardAvoidingView,
-  Modal,
   Platform,
   Pressable,
   ScrollView,
@@ -40,41 +40,21 @@ function RecordedVideo({ uri }: { uri: string }) {
 }
 
 export default function VlogReviewScreen() {
-  const { uri, capturedAt, groupId, replaceGroupId, showCancelChoice } = useLocalSearchParams<{uri?: string; capturedAt?: string; groupId?: string; replaceGroupId?: string; showCancelChoice?: string}>();
-  const requestedGroupId = typeof groupId === 'string' ? groupId : undefined;
+  const { uri, capturedAt, groupId } = useLocalSearchParams<{uri?: string; capturedAt?: string; groupId?: string}>();
   const profile = useLocalProfile();
   const { groups, error: groupError, refresh: refreshGroups, loaded: groupsLoaded } = useDemoGroups();
-  const [selectedGroups, setSelectedGroups] = useState<string[]>([]);
-  const [myVlogSelected, setMyVlogSelected] = useState(false);
-  // Expo Router may reuse this screen when another recording is opened. The
-  // ID must therefore be derived from the current clip, not created once for
-  // the lifetime of the mounted screen. A stable hash also keeps render pure.
-  const clipId = useMemo(() => {
-    const source = `${uri ?? ''}|${capturedAt ?? ''}`;
-    let hash = 2166136261;
-    for (let index = 0; index < source.length; index += 1) hash = Math.imul(hash ^ source.charCodeAt(index), 16777619);
-    return `vlog-${(hash >>> 0).toString(36)}`;
-  }, [uri, capturedAt]);
+  const [selectedGroups, setSelectedGroups] = useState<string[]>(() => groupId ? [groupId] : []);
+  const [clipId] = useState(() => `vlog-${Date.now()}-${Math.random().toString(36).slice(2)}`);
   const [caption, setCaption] = useState('');
   const [saving, setSaving] = useState(false);
-  const [showCancelChoiceModal, setShowCancelChoiceModal] = useState(showCancelChoice === '1');
-  const [uploadQueued, setUploadQueued] = useState(false);
   const savingRef = useRef(false);
-  const uploadRequestedRef = useRef(false);
   const [attempt, setAttempt] = useState(0);
   const [processed, setProcessed] = useState<{ source?: string; attempt?: number; uri?: string; error?: string }>({});
   const currentResult = processed.source === uri && processed.attempt === attempt;
   const processedUri = currentResult ? processed.uri : undefined;
   const processingError = currentResult ? processed.error : undefined;
-  // Snapshot the checked destinations at save time. The backend uses this
-  // exact list to create the shared group links in the same transaction as
-  // the personal vlog upload.
-  const checkedGroupIds = [...new Set(selectedGroups.filter(id => id === requestedGroupId || groups.some(group => group.id === id)))];
-  const availableGroups = checkedGroupIds;
-  // Adding to My vlog must remain available even if the optional groups
-  // request is slow or failed. A group recording keeps its requested group ID
-  // in checkedGroupIds, and the backend validates membership during upload.
-  const canSave = Boolean(processedUri && capturedAt && !saving && (myVlogSelected || checkedGroupIds.length > 0));
+  const availableGroups = selectedGroups.filter(id => groups.some(group => group.id === id));
+  const canSave = Boolean(processedUri && capturedAt && !saving && groupsLoaded);
 
   useEffect(() => {
     if (!uri) return;
@@ -98,57 +78,50 @@ export default function VlogReviewScreen() {
     };
   }, [uri, attempt]);
 
-  // If the user tapped Upload while the clip was still being prepared, finish
-  // the upload automatically as soon as the processed file becomes available.
-  useEffect(() => {
-    if (!processedUri || !uploadRequestedRef.current || savingRef.current) return;
-    uploadRequestedRef.current = false;
-    setUploadQueued(false);
-    void addToVlog();
-  }, [processedUri]);
-
   async function addToVlog() {
     if (!processedUri || !capturedAt || savingRef.current) return;
     savingRef.current = true;
     setSaving(true);
+    let destination: File | undefined;
     try {
       const result = await savePersonalVlog(capturedAt, async () => {
+        // The hourly check runs before retaining any new video file.
+        const folder = new Directory(Paths.document, 'timecapsule-vlogs');
+        folder.create({ idempotent: true, intermediates: true });
+        destination = new File(folder, `vlog-${Date.now()}-${Math.random().toString(36).slice(2)}.mp4`);
+        new File(processedUri).copy(destination);
         return {
           id: clipId,
           author: 'You',
-          uri: processedUri,
+          uri: destination.uri,
           capturedAt,
           caption: caption.trim(),
         };
-      }, checkedGroupIds, myVlogSelected, replaceGroupId && checkedGroupIds.includes(replaceGroupId) ? [replaceGroupId] : []);
+      }, availableGroups, clipId);
       if (!result.saved) {
-        Alert.alert('This clip was already uploaded', undefined, [
+        Alert.alert("Vlog taken for this hour, Let's wait a bit~", undefined, [
           { text: 'Close', onPress: () => router.dismissTo('/home') },
         ], { cancelable: false });
         return;
       }
-      if (requestedGroupId && availableGroups.includes(requestedGroupId)) router.dismissTo({ pathname: '/group-vlogs', params: { groupId: requestedGroupId, capturedAt } });
+      if (groupId && availableGroups.includes(groupId)) router.dismissTo({ pathname: '/group-vlogs', params: { groupId, capturedAt } });
       else router.dismissTo({ pathname: '/my-vlogs', params: { capturedAt } });
     } catch (error) {
       console.log(error);
       Alert.alert('Unable to add clip', error instanceof Error ? error.message : 'Please try again.');
     } finally {
+      // The server retains the saved MP4; this intermediate local copy is disposable.
+      if (destination) deleteTemporaryVideo(destination.uri);
       savingRef.current = false;
       setSaving(false);
     }
-  }
-
-  function discardClip() {
-    if (saving) return;
-    setShowCancelChoiceModal(false);
-    router.replace({ pathname: '/vlog', params: requestedGroupId ? { groupId: requestedGroupId } : {} });
   }
 
   return (
     <SafeAreaView style={styles.screen}>
       <KeyboardAvoidingView style={styles.flex} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
         <View style={styles.header}>
-          <Pressable disabled={saving} onPress={discardClip} accessibilityLabel="Discard recording">
+          <Pressable disabled={saving} onPress={() => router.replace({ pathname: '/vlog', params: groupId ? { groupId } : {} })} accessibilityLabel="Discard and retake">
             <Ionicons name="close" size={30} color="#262D42" />
           </Pressable>
           <Pressable disabled={!canSave} onPress={() => { void addToVlog(); }} accessibilityLabel="Add clip to your vlogs">
@@ -194,15 +167,15 @@ export default function VlogReviewScreen() {
             </View>
           )}
           <Text style={styles.sectionTitle}>Send to:</Text>
-          <Pressable disabled={saving} style={[styles.destinationRow, !myVlogSelected && styles.unselected]} onPress={() => setMyVlogSelected(value => !value)} accessibilityRole="checkbox" accessibilityState={{ checked: myVlogSelected }}>
+          <View style={styles.destinationRow}>
             <ProfileAvatar uri={profile.photoUri} size={40} />
             <View style={styles.destinationText}>
               <Text style={styles.destinationTitle}>My vlog</Text>
               <Text style={styles.destinationName}>{profile.name}</Text>
             </View>
-            <Ionicons name={myVlogSelected ? 'checkmark-circle' : 'ellipse-outline'} size={24} color="#465FA5" />
-          </Pressable>
-          <Text style={styles.note}>Select My vlog and/or any groups. Choose at least one destination.</Text>
+            <Ionicons name="checkmark-circle" size={24} color="#465FA5" />
+          </View>
+          <Text style={styles.note}>Saved to My vlog. Select any groups to share this clip with.</Text>
           {groupsLoaded && selectedGroups.length > availableGroups.length && <Text style={styles.note}>A previously selected group is no longer available. Your clip will be added to My vlog and the remaining selected groups.</Text>}
           {groups.map(group => (
             <Pressable key={group.id} disabled={saving} style={[styles.destinationRow, styles.groupDestination, !selectedGroups.includes(group.id) && styles.unselected]} onPress={() => setSelectedGroups(current => current.includes(group.id) ? current.filter(id => id !== group.id) : [...current, group.id])} accessibilityRole="checkbox" accessibilityState={{ checked: selectedGroups.includes(group.id) }} accessibilityLabel={`Share with ${group.name}`}>
@@ -214,30 +187,6 @@ export default function VlogReviewScreen() {
           {!!groupError && <Pressable onPress={refreshGroups} accessibilityRole="button"><Text style={styles.processingError}>{groupError} Tap to retry groups.</Text></Pressable>}
         </ScrollView>
       </KeyboardAvoidingView>
-      <Modal transparent visible={showCancelChoiceModal} animationType="fade" onRequestClose={() => setShowCancelChoiceModal(false)}>
-        <View style={styles.choiceBackdrop}>
-          <View style={styles.choiceCard} accessibilityViewIsModal>
-            <Text style={styles.choiceTitle}>What would you like to do?</Text>
-            <Text style={styles.choiceText}>You can discard this recording or upload it to your vlog.</Text>
-              <Pressable disabled={saving} style={styles.uploadChoice} onPress={() => {
-                setShowCancelChoiceModal(false);
-                if (canSave) void addToVlog();
-                else {
-                  uploadRequestedRef.current = true;
-                  setUploadQueued(true);
-                }
-              }} accessibilityRole="button">
-              <Text style={styles.uploadChoiceText}>{saving ? 'Adding…' : uploadQueued ? 'Upload queued…' : canSave ? 'Upload clip' : 'Prepare and upload'}</Text>
-            </Pressable>
-            <Pressable disabled={saving} style={styles.discardChoice} onPress={discardClip} accessibilityRole="button">
-              <Text style={styles.discardChoiceText}>Discard clip</Text>
-            </Pressable>
-            <Pressable disabled={saving} style={styles.keepChoice} onPress={() => setShowCancelChoiceModal(false)} accessibilityRole="button">
-              <Text style={styles.keepChoiceText}>Keep editing</Text>
-            </Pressable>
-          </View>
-        </View>
-      </Modal>
     </SafeAreaView>
   );
 }
@@ -266,11 +215,4 @@ const styles = StyleSheet.create({
   destinationTitle: { fontSize: 14, fontWeight: '600', color: '#262D42' },
   destinationName: { fontSize: 12, color: '#777D8C' },
   note: { fontSize: 12, color: '#777D8C', marginTop: 6, lineHeight: 18 },
-  choiceBackdrop: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 24, backgroundColor: 'rgba(0,0,0,0.42)' },
-  choiceCard: { width: '100%', maxWidth: 420, backgroundColor: '#FFFFFF', borderRadius: 22, padding: 22, gap: 12 },
-  choiceTitle: { color: '#262D42', fontSize: 20, fontWeight: '700', textAlign: 'center' },
-  choiceText: { color: '#777D8C', textAlign: 'center', lineHeight: 20, marginBottom: 4 },
-  uploadChoice: { backgroundColor: '#465FA5', borderRadius: 13, padding: 14, alignItems: 'center' }, uploadChoiceText: { color: '#FFFFFF', fontWeight: '700', fontSize: 16 },
-  discardChoice: { backgroundColor: '#FBEAEC', borderRadius: 13, padding: 14, alignItems: 'center' }, discardChoiceText: { color: '#B5414E', fontWeight: '700', fontSize: 16 },
-  keepChoice: { padding: 10, alignItems: 'center' }, keepChoiceText: { color: '#465FA5', fontWeight: '600' },
 });

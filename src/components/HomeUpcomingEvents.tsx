@@ -6,13 +6,10 @@ import { useFocusedClock } from '@/hooks/use-focused-clock';
 import { loadCalendarEvents } from '@/storage/calendar';
 import type { CalendarEvent } from '@/types/calendar';
 import { calendarEventRange, upcomingCalendarEvents } from '@/utils/calendar';
-import { useAppTheme } from '@/theme/AppTheme';
 
-const DAY_IN_MS = 48 * 60 * 60 * 1000;
+const DAY_IN_MS = 24 * 60 * 60 * 1000;
 
 export default function HomeUpcomingEvents() {
-  const { colors } = useAppTheme();
-  const styles = createStyles(colors);
   const now = useFocusedClock();
   const { width } = useWindowDimensions();
   const [events, setEvents] = useState<CalendarEvent[]>([]);
@@ -67,8 +64,8 @@ export default function HomeUpcomingEvents() {
           showsHorizontalScrollIndicator
           contentContainerStyle={styles.list}
           ListEmptyComponent={(
-            <Pressable style={styles.status} onPress={() => router.push('/calendar')} accessibilityRole="button" accessibilityLabel="No events in the next 48 hours. Open Calendar">
-              <Text style={styles.statusText}>No events in the next 48 hours.</Text>
+            <Pressable style={styles.status} onPress={() => router.push('/calendar')} accessibilityRole="button" accessibilityLabel="No events in the next 24 hours. Open Calendar">
+              <Text style={styles.statusText}>No events in the next 24 hours.</Text>
               <Text style={styles.link}>Open Calendar</Text>
             </Pressable>
           )}
@@ -94,18 +91,18 @@ export default function HomeUpcomingEvents() {
   );
 }
 
-function createStyles(colors: ReturnType<typeof useAppTheme>['colors']) { return StyleSheet.create({
+const styles = StyleSheet.create({
   section: { marginBottom: 16 },
-  heading: { fontSize: 21, fontWeight: 'bold', color: colors.text, marginBottom: 15 },
+  heading: { fontSize: 21, fontWeight: 'bold', color: '#262D42', marginBottom: 15 },
   list: { gap: 12, paddingBottom: 8, flexGrow: 1 },
-  card: { backgroundColor: colors.surface, borderRadius: 18, padding: 20, borderLeftWidth: 5, gap: 12 },
+  card: { backgroundColor: '#FFFFFF', borderRadius: 18, padding: 20, borderLeftWidth: 5, gap: 12 },
   titleRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
-  title: { flex: 1, fontSize: 18, fontWeight: 'bold', color: colors.text },
-  date: { fontSize: 14, lineHeight: 20, color: colors.mutedText },
-  location: { fontSize: 12, color: colors.mutedText },
-  sample: { fontSize: 11, color: colors.mutedText, letterSpacing: 1 },
-  status: { flex: 1, minHeight: 100, backgroundColor: colors.surface, borderRadius: 18, padding: 20, alignItems: 'center', justifyContent: 'center', gap: 8 },
-  statusText: { fontSize: 14, color: colors.mutedText },
+  title: { flex: 1, fontSize: 18, fontWeight: 'bold', color: '#262D42' },
+  date: { fontSize: 14, lineHeight: 20, color: '#777D8C' },
+  location: { fontSize: 12, color: '#777D8C' },
+  sample: { fontSize: 11, color: '#9296A3', letterSpacing: 1 },
+  status: { flex: 1, minHeight: 100, backgroundColor: '#FFFFFF', borderRadius: 18, padding: 20, alignItems: 'center', justifyContent: 'center', gap: 8 },
+  statusText: { fontSize: 14, color: '#777D8C' },
   retry: { minHeight: 44, minWidth: 70, alignItems: 'center', justifyContent: 'center' },
   link: { color: '#465FA5', fontSize: 14, fontWeight: '600' },
-}); }
+});

@@ -13,27 +13,13 @@ import tempfile
 
 from fastapi import FastAPI, HTTPException, UploadFile
 from fastapi.responses import FileResponse
-from fastapi.middleware.cors import CORSMiddleware
 from starlette.background import BackgroundTask
 from demo import create_demo_router
 
 app = FastAPI(title="TimeCapsule LAN demo")
 logger = logging.getLogger("uvicorn.error")
-MAX_UPLOAD_BYTES = 128 * 1024 * 1024
-MAX_DURATION = 20.5  # Allow container/audio rounding around a 20-second recording.
-PROCESSING_TIMEOUT_SECONDS = 120
-
-# GitHub Pages hosts the frontend on a different origin than the API. Set
-# CORS_ORIGINS to the exact Pages origin in production, for example:
-# CORS_ORIGINS=https://beaniewen.github.io
-cors_origins = [origin.strip() for origin in os.environ.get("CORS_ORIGINS", "*").split(",") if origin.strip()]
-app.add_middleware(
-    CORSMiddleware,
-    allow_origins=cors_origins,
-    allow_credentials=False,
-    allow_methods=["*"],
-    allow_headers=["*"],
-)
+MAX_UPLOAD_BYTES = 32 * 1024 * 1024
+MAX_DURATION = 3.5  # Allow container/audio rounding around a 3-second recording.
 
 
 def require_tools() -> None:
@@ -42,7 +28,7 @@ def require_tools() -> None:
 
 
 def run(command: list[str]) -> subprocess.CompletedProcess:
-    return subprocess.run(command, check=True, capture_output=True, timeout=PROCESSING_TIMEOUT_SECONDS)
+    return subprocess.run(command, check=True, capture_output=True, timeout=30)
 
 
 def probe(path: Path) -> dict:
@@ -149,20 +135,19 @@ def validate_source(info: dict) -> tuple[int, int]:
         raise HTTPException(422, "This recording has an unsupported orientation.")
     width, height = display_dimensions(stream)
     landscape_width, landscape_height = max(width, height), min(width, height)
-    if landscape_width <= 0 or landscape_height <= 0:
-        raise HTTPException(422, "This recording has invalid video dimensions.")
+    if (
+        landscape_height <= 0 or landscape_width * 9 != landscape_height * 16
+        or width % 2 or height % 2
+    ):
+        raise HTTPException(422, "This recording has an unsupported aspect ratio. Please use 16:9 video quality.")
     if stream.get("sample_aspect_ratio", "1:1") not in ("1:1", "N/A"):
         raise HTTPException(422, "This recording has an unsupported pixel shape.")
     if width * height > 3840 * 2160:
         raise HTTPException(422, "The recording resolution is too large.")
     length = duration(info)
     if not math.isfinite(length) or not 0 < length <= MAX_DURATION:
-        raise HTTPException(422, "Upload a vlog recording up to 20 seconds long.")
-    # Normalize every supported camera shape into a landscape 16:9 frame.
-    # The width is preserved and the height is rounded down to an even value;
-    # FFmpeg pads narrower/aspect-ratio-mismatched video instead of cropping it.
-    output_height = max(2, (landscape_width * 9 // 16) // 2 * 2)
-    return landscape_width, output_height
+        raise HTTPException(422, "Upload a 3-second vlog recording.")
+    return landscape_width, landscape_height
 
 
 def rotate(source: Path, destination: Path) -> None:
@@ -181,14 +166,7 @@ def rotate(source: Path, destination: Path) -> None:
     # the requested 90-degree counterclockwise conversion to full-frame 16:9.
     display_width, display_height = display_dimensions(video_stream(source_info))
     extra_ccw_turn = display_width < display_height
-    target_width, target_height = expected_size
-    fit_filter = (
-        f"scale={target_width}:{target_height}:force_original_aspect_ratio=decrease,"
-        f"pad={target_width}:{target_height}:(ow-iw)/2:(oh-ih)/2,setsar=1"
-    )
-    video_filter = (
-        f"transpose=cclock,{fit_filter}" if extra_ccw_turn else fit_filter
-    )
+    video_filter = "transpose=cclock,setsar=1" if extra_ccw_turn else "setsar=1"
     logger.info("Vlog orientation plan: %s", json.dumps({
         "job": job, "display_dimensions": [display_width, display_height],
         "extra_counterclockwise_turn": extra_ccw_turn,
@@ -210,9 +188,9 @@ def rotate(source: Path, destination: Path) -> None:
         "ffmpeg", "-nostdin", "-hide_banner", "-loglevel", "error", "-y",
         "-i", str(source), "-map", "0:v:0", "-map", "0:a:0?",
         "-vf", video_filter, "-c:v", "libx264",
-        "-preset", "ultrafast", "-crf", "22", "-pix_fmt", "yuv420p",
+        "-preset", "veryfast", "-crf", "18", "-pix_fmt", "yuv420p",
         "-bf:v", "0", "-enc_time_base:v", "demux",
-        "-threads", "0", "-fps_mode:v", "passthrough", "-c:a", "aac", "-b:a", "128k",
+        "-threads", "2", "-fps_mode:v", "passthrough", "-c:a", "aac", "-b:a", "128k",
         "-bsf:v", packet_duration,
         "-map_metadata", "-1", "-metadata:s:v:0", "rotate=0",
         "-movflags", "+faststart", str(destination),
@@ -247,7 +225,7 @@ def rotate_upload(file: UploadFile) -> FileResponse:
             while chunk := file.file.read(1024 * 1024):
                 total += len(chunk)
                 if total > MAX_UPLOAD_BYTES:
-                    raise HTTPException(413, "The recording exceeds the 128 MB limit.")
+                    raise HTTPException(413, "The recording exceeds the 32 MB limit.")
                 target.write(chunk)
         if total == 0:
             raise HTTPException(422, "The recording is empty.")

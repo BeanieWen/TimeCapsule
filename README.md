@@ -1,265 +1,231 @@
-# TimeCapsule
+# TimeCapsule React Native + FastAPI
 
-TimeCapsule is a responsive web app and installable Progressive Web App for
-recording short vlogs, saving photos and videos, sharing media with groups, and
-managing personal and shared calendars.
+TimeCapsule is a mobile app for recording three-second personal and group vlogs,
+creating demo profiles, and managing calendar events. The phone runs the app;
+your computer runs the API that processes videos and saves shared data.
 
-The frontend is deployed as a static site, normally with GitHub Pages. The
-FastAPI backend handles video processing, profiles, groups, shared media, and
-persistent storage. Firebase Authentication handles email/password and Google
-sign-in.
+## What the project uses
 
-## Project structure
-
-| Directory or file | Purpose |
+| Technology | What it does |
 | --- | --- |
-| `src/` | Frontend screens, components, camera, authentication, and storage logic |
-| `backend/` | FastAPI API, video processing, SQLite persistence, and backend tests |
-| `public/` | PWA manifest, icons, and service worker |
-| `.github/workflows/deploy-pages.yml` | GitHub Pages deployment workflow |
-| `Dockerfile` | Container configuration for Render or another Docker host |
+| **TypeScript** | The language used to write the mobile app. |
+| **React Native + Expo** | Build and run the app on phones. This project uses Expo SDK 57. |
+| **Expo Router** | Moves between screens such as Home, Camera, and Calendar. |
+| **Python** | The language used to write the backend. |
+| **FastAPI + Uvicorn** | FastAPI handles requests from the phone; Uvicorn runs the API server. |
+| **SQLite** | Saves profiles, groups, and vlog records in a database on the computer. Included with Python. |
+| **FFmpeg + FFprobe** | Process video orientation and check video/audio information. |
+| **AsyncStorage** | Remembers the active profile and saves calendar events locally on each phone. |
 
-## Requirements
+The app code is in `src/`. The Python API is in `backend/`.
 
-For frontend development and GitHub Pages deployment:
+## 1. Set up the computer once
 
-- Node.js 22 or newer
-- npm
+These instructions are for **macOS**. One Mac can host the demo for several phones.
+People only trying the app on their phones do not need Node, Python, or project packages.
 
-For local backend development:
+Install these tools on the Mac:
 
-- Python 3.12 or newer
-- FFmpeg and FFprobe
+- [Node.js 24 LTS](https://nodejs.org/en/download) — includes `npm` and `npx`, used to install and run the app.
+- [Python 3.12 or newer](https://www.python.org/downloads/) — runs the API.
+- [Homebrew](https://brew.sh/) — follow its installation instructions; used below to install FFmpeg.
 
-On macOS, FFmpeg can be installed with:
+Download this repository from GitHub using **Code → Download ZIP** and unzip it,
+or use your existing cloned copy. Find the project folder containing `package.json`
+and `backend/`. You can use any text editor; VS Code is optional.
+
+Open the Mac's **Terminal** app from **Applications → Utilities**. Type `cd `
+(including the space), drag the project folder from Finder into the terminal,
+then press **Return**. This tells the terminal which folder to work in.
+
+Run these commands one line at a time, waiting for each to finish:
 
 ```sh
 brew install ffmpeg
-```
-
-Install project dependencies from the project directory:
-
-```sh
 npm ci
 python3 -m venv backend/.venv
 backend/.venv/bin/python -m pip install -r backend/requirements.txt
 ```
 
-## Configure the frontend
+These install the video tools, app packages, and Python API packages. The `.venv`
+folder keeps this project's Python packages together. You do not need to activate
+it: the commands below use its Python directly. If you just installed the tools
+and a command is not found, close and reopen the terminal, then enter the project
+folder again before trying again.
 
-Copy the example environment file:
+Run all commands below from this same project folder.
 
-```sh
-cp .env.example .env.local
-```
-
-Set the backend URL in `.env.local`:
-
-```env
-EXPO_PUBLIC_API_URL=https://your-backend-url.onrender.com
-```
-
-For a local backend, use the computer’s LAN address—not `localhost`—so other
-devices can connect:
-
-```env
-EXPO_PUBLIC_API_URL=http://192.168.1.100:8000
-```
-
-The `EXPO_PUBLIC_` name is retained for compatibility with the frontend build
-configuration. It is a public client setting, not a secret. Never put private
-keys, service-account credentials, or passwords in this variable.
-
-## Run the backend locally
-
-Start the API from the project directory:
+## 2. Start the API — terminal 1
 
 ```sh
 backend/.venv/bin/python -m uvicorn main:app --app-dir backend --host 0.0.0.0 --port 8000
 ```
 
-Verify it is running at:
+Wait for `Uvicorn running on http://0.0.0.0:8000`.
+**Leave this terminal running.** It is normal that it no longer shows a place to
+enter another command. Use a second terminal for the next steps.
+
+To check the API on the Mac, open this address in a browser:
 
 ```text
 http://localhost:8000/health
 ```
 
-The response should be:
+You should see `{"status":"ok"}`. The API also has an interactive page at
+`http://localhost:8000/docs` where you can see its available requests.
 
-```json
-{"status":"ok"}
+## 3. Set the phone's API address — terminal 2
+
+Connect the Mac and phones to the **same Wi-Fi**. Open a second Terminal window
+with **Command+N** and enter the project folder using the same `cd ` and drag
+method from step 1. Find the Mac's Wi-Fi IP address:
+
+```sh
+ipconfig getifaddr en0
 ```
 
-When testing from a phone or installed PWA, open the health URL using the
-computer’s LAN address. The device and computer must be on the same network,
-and the computer’s firewall must allow inbound connections on port 8000.
+The result looks like `192.168.1.100`. If nothing appears, find the IP in
+**System Settings → Wi-Fi → Details → TCP/IP**.
 
-The local backend stores data here:
+On first setup, create `.env.local` using this command. Skip the copy if that
+file already exists:
 
-- `backend/data/demo.sqlite3` — profiles, groups, and media records
-- `backend/data/media/` — uploaded videos and profile images
-
-Back up `backend/data/` if the local data needs to be preserved.
-
-## Deploy the backend to Render
-
-GitHub Pages cannot run FastAPI. For groups, shared media, video processing,
-and persistent online data, deploy the backend separately.
-
-1. Create a new **Web Service** on [Render](https://render.com/).
-2. Connect the GitHub repository containing TimeCapsule.
-3. Choose **Docker** as the runtime. The repository’s `Dockerfile` installs
-   Python dependencies and FFmpeg.
-4. Use the default Docker build settings and deploy the service.
-5. Copy the generated HTTPS URL, for example:
-
-   ```text
-   https://timecapsule-api.onrender.com
-   ```
-
-6. Add these Render environment variables:
-
-   ```env
-   CORS_ORIGINS=https://YOUR-GITHUB-USERNAME.github.io
-   TIMECAPSULE_DATA_DIR=/var/data
-   ```
-
-   If the repository is hosted under a project path, `CORS_ORIGINS` should use
-   the origin only—without the repository path.
-
-7. Attach a persistent disk to `/var/data` if uploaded media and SQLite data
-   must survive service restarts or redeployments.
-8. Confirm the backend works by opening:
-
-   ```text
-   https://your-backend-url.onrender.com/health
-   ```
-
-Render’s free services can sleep after inactivity, so the first request after a
-period of inactivity may take longer while the service starts.
-
-## Configure Firebase Authentication
-
-In the Firebase console for the project, open **Authentication → Sign-in
-providers** and enable:
-
-- Email/Password
-- Google
-
-Under **Authentication → Settings → Authorized domains**, add the deployed
-GitHub Pages domain, such as:
-
-```text
-YOUR-GITHUB-USERNAME.github.io
+```sh
+cp .env.example .env.local
 ```
 
-Email/password accounts require email verification before login. Google
-accounts do not use the email-verification step. The Firebase web configuration
-is in `src/services/firebase.ts`; Firebase web configuration values are safe to
-include in the frontend, but private service-account keys must never be added.
+Open `.env.local` in your text editor. Replace the example IP with the Mac's
+actual IP, keep port `8000`, and save it as plain text:
 
-## Deploy the frontend to GitHub Pages
+```env
+EXPO_PUBLIC_API_URL=http://192.168.1.100:8000
+```
 
-The repository includes `.github/workflows/deploy-pages.yml`.
+The IP above is only an example. Phones must use the Mac's Wi-Fi IP, rather than
+`localhost` or `0.0.0.0`. If the IP changes, update this file and restart Expo.
 
-1. Push the project to the repository’s `main` branch.
-2. Open **Settings → Pages** on GitHub.
-3. Set the Pages source to **GitHub Actions**.
-4. Open **Settings → Secrets and variables → Actions → Variables**.
-5. Create a repository variable named `EXPO_PUBLIC_API_URL` and set it to the
-   public HTTPS Render URL, for example:
+## 4. Start Expo — terminal 2
 
-   ```text
-   https://timecapsule-api.onrender.com
-   ```
+Create a free [Expo account](https://expo.dev/signup) if needed, then sign in:
 
-6. Push to `main`, or manually run the Pages workflow from the **Actions** tab.
+```sh
+npx expo login
+```
 
-The deployed address normally looks like:
+Follow the login prompts. You usually only need to log in once. Then run:
+
+```sh
+npx expo start --lan
+```
+
+Wait for the **QR code** and leave this terminal running too. The API terminal
+and Expo terminal must both stay running while people explore the demo.
+
+## 5. Open the app on a phone
+
+1. Install **Expo Go** from the App Store or Google Play. Use a version compatible with Expo SDK 57.
+2. Connect the phone to the same Wi-Fi as the Mac.
+3. On a physical iPhone, sign in to Expo Go with the **same Expo account** used by `npx expo login` on the Mac. This is an [Expo requirement](https://docs.expo.dev/troubleshooting/expo-go-sign-in-required/).
+4. In the phone's browser, open `http://192.168.1.100:8000/health`, replacing the example IP with the Mac's IP. Confirm it shows `{"status":"ok"}`.
+5. On iPhone, scan the terminal QR code using the **Camera** app and tap the Expo Go link. On Android, use Expo Go's **Scan QR code** option.
+6. Allow Camera, Microphone, and Local Network access when prompted.
+
+If the health page cannot connect, check that terminal 1 is still running,
+the IP is correct, and the Mac firewall allows incoming Python connections.
+Guest Wi-Fi can block connections between devices. If only the app cannot connect,
+check Expo Go's Local Network permission in the phone's settings.
+
+## 6. Create a TimeCapsule demo account
+
+The Expo account above opens the development app. A **TimeCapsule demo account**
+is a separate profile created inside the app:
+
+1. Tap **Create Account** and enter an email in a valid format, such as `alex@example.com`. Use a different email for each participant.
+2. Enter the demo verification code **123456**. No email is sent.
+3. Enter a throwaway password of at least **8 characters**, such as `demo1234`.
+4. Enter your display name and birthday, optionally choose a photo, and finish signup.
+
+For now, these are demo profiles, **not real authenticated accounts**. Passwords
+are not stored or checked when logging in. Later, choose **Log In** and enter the
+same email to resume that profile, including from another phone connected to the
+same backend. Remember the email you used. Real authentication will come later;
+use this demo only on a trusted local network.
+
+To try groups with two phones, scan the same Expo QR code on both and create
+different TimeCapsule profiles. On one phone, tap **+ → Create a group** on Home.
+Open the group, tap its name, and copy the **#** code. On the other phone, tap
+**+ → Join with code** and enter it. Record from the group's camera button, wait
+for processing, and tap **Add** to save to your personal vlog and the selected
+group. Only one vlog can be saved per user per recording hour.
+
+## Next time you run the app
+
+Repeat **step 2** to start the API and **step 4's `npx expo start --lan`** command
+in a second terminal, then scan the QR code. You do not need to reinstall packages
+or create another demo profile each time. Check step 3 if the Mac's IP changes.
+Keep the Mac awake during the demo.
+
+To stop, press **Ctrl+C** in each server terminal. Stopping the servers does not
+erase saved data:
+
+- Profiles, groups, and vlog records are in `backend/data/demo.sqlite3`.
+- Saved videos and profile images are in `backend/data/media/`.
+- Calendar events stay on each phone, separately for each demo profile; they do not sync between phones yet.
+
+The backend must be running to access shared data and videos. Keep and back up
+`backend/data/` to preserve the demo. It and `.env.local` are excluded from Git;
+other people get their own empty database when they run a fresh copy.
+
+## Run the web version and add it to a phone home screen
+
+The project also exports as a responsive Progressive Web App (PWA). To run it
+locally in a desktop browser, use:
+
+```sh
+npx expo start --web
+```
+
+For a production-style web bundle, run:
+
+```sh
+npx expo export --platform web
+npx expo serve
+```
+
+For phone testing on the same Wi-Fi, start the web server on a reachable host
+or deploy the `dist/` folder to an HTTPS host. The FastAPI backend still needs
+to be running, and `.env.local` must point to the Mac's Wi-Fi IP rather than
+`localhost`.
+
+On iPhone, open the deployed HTTPS address in Safari, tap **Share**, choose
+**Add to Home Screen**, and tap **Add**. On Android, open the address in Chrome
+and choose **Add to Home screen** or **Install app**. The manifest and icon files
+in `public/` provide the standalone home-screen experience.
+
+## Deploy the web version with GitHub Pages
+
+The repository includes `.github/workflows/deploy-pages.yml`. To use it:
+
+1. Create a GitHub repository and push the contents of this project to its
+   `main` branch. The repository name becomes part of the Pages URL.
+2. In the repository, open **Settings → Pages** and set **Source** to
+   **GitHub Actions**.
+3. If the backend is hosted online, add a repository variable named
+   `EXPO_PUBLIC_API_URL` under **Settings → Secrets and variables → Actions →
+   Variables**. Set it to the public HTTPS URL of the FastAPI backend, such as
+   `https://api.example.com`. Do not use `localhost` or a private `192.168.x.x`
+   address for a public Pages deployment.
+4. Push to `main`, or manually run **Deploy TimeCapsule web app to GitHub
+   Pages** from the repository's **Actions** tab.
+
+After the workflow finishes, GitHub will show the site URL. It normally follows
+this format:
 
 ```text
 https://YOUR-GITHUB-USERNAME.github.io/YOUR-REPOSITORY-NAME/
 ```
 
-GitHub Pages hosts only the frontend. The Render backend must remain available
-for groups, uploads, shared calendars, and processed recordings.
-
-## Install the PWA on a phone
-
-Open the deployed HTTPS Pages URL in:
-
-- **iPhone:** Safari → Share → Add to Home Screen → Add
-- **Android:** Chrome → menu → Add to Home screen or Install app
-
-After a new deployment, hard-refresh the site or close and reopen the installed
-PWA so the latest JavaScript bundle and service worker are loaded. Camera and
-microphone access must be allowed. Recording requires HTTPS, except when using
-an explicitly trusted local development setup.
-
-## Using the app
-
-1. Create an account with email/password or Google.
-2. For email/password accounts, open the verification email before logging in.
-3. Open **Groups** from Home to create a group or join with a group code.
-4. Record from Home, My Vlog, or a group. Recordings can be saved to My Vlog
-   and selected groups at the same time.
-5. The recording limit is 20 seconds. Use pinch gestures on the camera preview
-   to zoom and use the flash/torch control when supported by the device.
-6. Use the Photo Library to upload, view, replay, expand, and delete photos and
-   videos.
-7. Use the personal or group calendar to add, edit, and delete events.
-
-The Home calendar shows events occurring within the next 48 hours. Group
-calendars and group media are visible to current group members.
-
-## Verification
-
-Run the checks from the project directory:
-
-```sh
-npm run typecheck
-npm run lint
-npm test
-(cd backend && python -m unittest test_demo -q)
-```
-
-The GitHub Actions workflow creates the production web bundle and publishes the
-generated static files to GitHub Pages. The app is intended to be used as a
-web/PWA deployment; no QR-code development client or native development client
-is required.
-
-## Troubleshooting
-
-### “Cannot reach the demo service”
-
-- Confirm `EXPO_PUBLIC_API_URL` points to the live Render URL or the computer’s
-  LAN address.
-- Open the backend `/health` endpoint directly.
-- Confirm `CORS_ORIGINS` exactly matches the GitHub Pages origin.
-- Redeploy the frontend after changing the GitHub Actions variable.
-- Hard-refresh the browser or reinstall/reopen the PWA.
-
-### Recording stays on “Adding…”
-
-- Confirm the Render service is awake and its `/health` endpoint responds.
-- Check that the recording is no larger than the backend’s 128 MB upload limit.
-- Keep the PWA open while video processing and upload finish.
-- Check Render logs for video-processing or storage errors.
-
-### Camera or microphone does not open
-
-- Use the HTTPS GitHub Pages URL, not an unsecured HTTP page.
-- Allow camera and microphone access for the browser/PWA.
-- On iPhone, check Safari’s website permissions under Settings.
-- Close other apps currently using the camera or microphone.
-
-### Groups or shared media are empty
-
-- Confirm every device is using the same deployed frontend and backend URL.
-- Confirm the signed-in profile is a member of the group.
-- Check Render’s logs and persistent-disk configuration.
-
-## License
-
-See [LICENSE](LICENSE).
-
+Open that URL in Safari on iPhone, then choose **Share → Add to Home Screen**.
+GitHub Pages hosts the web frontend only; the FastAPI backend still needs its
+own publicly reachable HTTPS hosting for account creation, groups, and shared
+data to work outside your local network.

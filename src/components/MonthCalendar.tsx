@@ -2,7 +2,6 @@ import { useMemo } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import type { CalendarEvent } from '@/types/calendar';
 import { calendarBarTime, calendarDay, calendarEventRange, calendarMonth, calendarWeeks } from '@/utils/calendar';
-import { useAppTheme } from '@/theme/AppTheme';
 
 const WEEKDAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 
@@ -10,8 +9,6 @@ export default function MonthCalendar({ month, events, today, selectedDay, onSel
   month: number; events: CalendarEvent[]; today: number; selectedDay: number;
   onSelectDay: (day: number) => void; onEventPress: (event: CalendarEvent) => void;
 }) {
-  const { colors } = useAppTheme();
-  const styles = createStyles(colors);
   const weeks = useMemo(() => calendarWeeks(month, events), [month, events]);
   return (
     <View style={styles.calendar}>
@@ -51,18 +48,18 @@ export default function MonthCalendar({ month, events, today, selectedDay, onSel
   );
 }
 
-function createStyles(colors: ReturnType<typeof useAppTheme>['colors']) { return StyleSheet.create({
-  calendar: { borderWidth: 1, borderColor: colors.border, borderRadius: 16, overflow: 'hidden', backgroundColor: colors.surface },
-  weekdays: { flexDirection: 'row', paddingVertical: 12, backgroundColor: colors.surfaceMuted },
-  weekday: { flex: 1, textAlign: 'center', fontSize: 11, fontWeight: '600', color: colors.mutedText },
-  week: { borderTopWidth: 1, borderTopColor: colors.border },
+const styles = StyleSheet.create({
+  calendar: { borderWidth: 1, borderColor: '#E5E6EC', borderRadius: 16, overflow: 'hidden', backgroundColor: '#FFFFFF' },
+  weekdays: { flexDirection: 'row', paddingVertical: 12, backgroundColor: '#F0F1F6' },
+  weekday: { flex: 1, textAlign: 'center', fontSize: 11, fontWeight: '600', color: '#777D8C' },
+  week: { borderTopWidth: 1, borderTopColor: '#E5E6EC' },
   dayColumns: { position: 'absolute', top: 0, bottom: 0, left: 0, right: 0, flexDirection: 'row' },
-  dayCell: { flex: 1, alignItems: 'center', paddingTop: 4, borderRightWidth: StyleSheet.hairlineWidth, borderRightColor: colors.border },
-  selectedDay: { backgroundColor: colors.iconBackground },
+  dayCell: { flex: 1, alignItems: 'center', paddingTop: 4, borderRightWidth: StyleSheet.hairlineWidth, borderRightColor: '#E5E6EC' },
+  selectedDay: { backgroundColor: '#F3F5FB' },
   dayNumber: { width: 25, height: 25, borderRadius: 13, alignItems: 'center', justifyContent: 'center' },
-  today: { backgroundColor: colors.primary }, dayText: { fontSize: 12, color: colors.text, fontWeight: '500' },
-  outsideMonth: { color: colors.mutedText }, todayText: { color: colors.primary === '#FFFFFF' ? '#262D42' : '#FFFFFF' },
+  today: { backgroundColor: '#465FA5' }, dayText: { fontSize: 12, color: '#262D42', fontWeight: '500' },
+  outsideMonth: { color: '#B0B5C3' }, todayText: { color: '#FFFFFF' },
   segment: { position: 'absolute', paddingHorizontal: 2 },
   bar: { height: 36, justifyContent: 'center', paddingHorizontal: 5, gap: 1, overflow: 'hidden' },
-  eventTitle: { fontSize: 10, fontWeight: '600', color: colors.text }, eventTime: { fontSize: 8, color: colors.mutedText },
-}); }
+  eventTitle: { fontSize: 10, fontWeight: '600', color: '#262D42' }, eventTime: { fontSize: 8, color: '#414A60' },
+});

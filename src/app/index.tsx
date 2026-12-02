@@ -4,13 +4,6 @@ import { router } from 'expo-router';
 import { useState } from 'react';
 import { formatBirthdayInput } from '@/utils/birthday';
 import { loginDemoProfile, registerDemoProfile } from '@/storage/demo-profile';
-import {
-  createFirebaseAccount,
-  isFirebaseEmailVerified,
-  loginFirebaseAccount,
-  loginWithGoogle,
-  resendFirebaseVerification,
-} from '@/services/firebase';
 
 import {
     Alert,
@@ -52,23 +45,21 @@ export default function WelcomeScreen() {
   const [step, setStep] = useState<Step>(null);
 
   const [email, setEmail] = useState('');
+  const [code, setCode] = useState('');
   const [password, setPassword] = useState('');
   const [name, setName] = useState('');
   const [birthday, setBirthday] = useState('');
   const [photoUri, setPhotoUri] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
-  const [authError, setAuthError] = useState('');
-  const [verificationSent, setVerificationSent] = useState(false);
 
   // Start a fresh signup
   function startSignup() {
     setEmail('');
+    setCode('');
     setPassword('');
     setName('');
     setBirthday('');
     setPhotoUri(null);
-    setAuthError('');
-    setVerificationSent(false);
     setStep('email');
   }
 
@@ -81,58 +72,26 @@ export default function WelcomeScreen() {
       return;
     }
 
-    setAuthError('');
     setStep('verify');
   }
 
-  // STEP 2: Password authentication and email verification
-  function nextFromPassword() {
-    if (password.length < 8 || !/[A-Za-z]/.test(password) || !/\d/.test(password)) {
+  // STEP 2: Demo verification and password
+  function nextFromVerification() {
+    if (code !== '123456') {
+      Alert.alert('Invalid Code', 'Use demo code 123456.');
+      return;
+    }
+
+    if (password.length < 8) {
       Alert.alert(
-        'Invalid Password',
-        'Use at least 8 characters with both letters and numbers.'
+        'Password Too Short',
+        'Enter at least 8 characters for the demo.'
       );
       return;
     }
 
-    if (verificationSent) {
-      setSubmitting(true);
-      void isFirebaseEmailVerified()
-        .then(verified => {
-          if (!verified) {
-            setAuthError('Your email is not verified yet. Open the Firebase email, then try again.');
-            return;
-          }
-          setPassword('');
-          setAuthError('');
-          setStep('profile');
-        })
-        .catch(error => setAuthError(error instanceof Error ? error.message : 'Could not check email verification.'))
-        .finally(() => setSubmitting(false));
-      return;
-    }
-
-    setSubmitting(true);
-    void createFirebaseAccount(email, password)
-      .then(() => {
-        setVerificationSent(true);
-        setAuthError('');
-      })
-      .catch(error => {
-        const message = error instanceof Error ? error.message : 'Please try again.';
-        setAuthError(message);
-        Alert.alert('Could not create account', message);
-      })
-      .finally(() => setSubmitting(false));
-  }
-
-  function resendVerification() {
-    if (submitting) return;
-    setSubmitting(true);
-    void resendFirebaseVerification()
-      .then(() => setAuthError('A new verification email was sent.'))
-      .catch(error => setAuthError(error instanceof Error ? error.message : 'Could not resend the email.'))
-      .finally(() => setSubmitting(false));
+    setPassword('');
+    setStep('profile');
   }
 
   // Choose profile picture
@@ -190,73 +149,15 @@ async function completeProfile() {
   } finally { setSubmitting(false); }
 }
 
-  async function resumeOrCreateDemoProfile(user: { email: string | null; displayName: string | null; photoURL: string | null }) {
-    if (!user.email) throw new Error('Your Firebase account does not have an email address.');
-    try {
-      return await loginDemoProfile(user.email);
-    } catch {
-      // Firebase authentication and the shared FastAPI demo profile are
-      // separate systems. Create the missing demo record automatically so
-      // groups and calendar storage work immediately after login.
-      const fallbackName = user.displayName?.trim() || user.email.split('@')[0] || 'TimeCapsule user';
-      return registerDemoProfile({
-        name: fallbackName,
-        email: user.email,
-        birthday: '',
-        photoUri: user.photoURL,
-      });
-    }
-  }
-
   async function login() {
     if (submitting) return;
-    if (!email.trim() || !password) {
-      Alert.alert('Email and password required', 'Enter both fields to log in.');
-      return;
-    }
     setSubmitting(true);
     try {
-      const user = await loginFirebaseAccount(email, password);
-      await resumeOrCreateDemoProfile(user);
+      await loginDemoProfile(email);
       setStep(null);
       router.replace('/home');
-    } catch (error) {
-      const message = error instanceof Error ? error.message : 'Please try again.';
-      setAuthError(message);
-      Alert.alert('Could not log in', message);
-    }
+    } catch (error) { Alert.alert('Could not resume demo profile', error instanceof Error ? error.message : 'Please try again.'); }
     finally { setSubmitting(false); }
-  }
-
-  async function loginGoogle() {
-    if (submitting) return;
-    setSubmitting(true);
-    try {
-      const user = await loginWithGoogle();
-      await resumeOrCreateDemoProfile(user);
-      setStep(null);
-      router.replace('/home');
-    } catch (error) {
-      Alert.alert('Google sign-in failed', error instanceof Error ? error.message : 'Please try again.');
-    } finally { setSubmitting(false); }
-  }
-
-  async function createWithGoogle() {
-    if (submitting) return;
-    setSubmitting(true);
-    try {
-      const user = await loginWithGoogle();
-      setEmail(user.email ?? '');
-      setName(user.displayName ?? '');
-      setPhotoUri(user.photoURL ?? null);
-      setPassword('');
-      setAuthError('');
-      setStep('profile');
-    } catch (error) {
-      const message = error instanceof Error ? error.message : 'Please try again.';
-      setAuthError(message);
-      Alert.alert('Google account creation failed', message);
-    } finally { setSubmitting(false); }
   }
 
 
@@ -292,12 +193,7 @@ async function completeProfile() {
 
       {/* WELCOME TITLE */}
       <View style={styles.hero}>
-        <Image
-          source={require('../../assets/images/timecapsule-logo.png')}
-          style={styles.brandLogo}
-          resizeMode="contain"
-          accessibilityLabel="TimeCapsule"
-        />
+        <Text style={styles.brand}>TimeCapsule</Text>
         <Text style={styles.tagline}>
           Keep the little moments.
         </Text>
@@ -383,20 +279,10 @@ async function completeProfile() {
                     title="Next"
                     onPress={nextFromEmail}
                   />
-
-                  <Text style={styles.orText}>or</Text>
-
-                  <Pressable
-                    style={styles.googleButton}
-                    disabled={submitting}
-                    onPress={() => { void createWithGoogle(); }}
-                  >
-                    <Text style={styles.googleButtonText}>Create account with Google</Text>
-                  </Pressable>
                 </>
               )}
 
-              {/* PASSWORD */}
+              {/* VERIFICATION + PASSWORD */}
               {step === 'verify' && (
                 <>
                   <Text style={styles.stepLabel}>
@@ -404,44 +290,42 @@ async function completeProfile() {
                   </Text>
 
                   <Text style={styles.sheetTitle}>
-                    {verificationSent ? 'Verify your email' : 'Create a password'}
+                    Verify your email
                   </Text>
 
                   <Text style={styles.description}>
-                    {verificationSent
-                      ? 'Open the verification link we sent, then return here.'
-                      : 'Use at least 8 characters with both letters and numbers.'}
+                    Enter your six-digit verification code.
                   </Text>
 
-                  {!verificationSent && (
-                    <TextInput
-                      style={styles.input}
-                      placeholder="At least 8 characters"
-                      secureTextEntry
-                      value={password}
-                      onChangeText={setPassword}
-                    />
-                  )}
+                  <Text style={styles.demoHint}>
+                    Demo code: 123456 — no email is sent.
+                  </Text>
 
-                  {verificationSent && (
-                    <Text style={styles.demoHint}>
-                      Check your inbox and spam folder for the Firebase verification email.
-                    </Text>
-                  )}
-
-                  {!!authError && <Text style={styles.authError}>{authError}</Text>}
-
-                  <MainButton
-                    title={submitting ? 'Checking...' : verificationSent ? 'I verified my email — Next' : 'Create account'}
-                    onPress={nextFromPassword}
-                    disabled={submitting}
+                  <TextInput
+                    style={styles.input}
+                    placeholder="6-digit code"
+                    keyboardType="number-pad"
+                    maxLength={6}
+                    value={code}
+                    onChangeText={setCode}
                   />
 
-                  {verificationSent && (
-                    <Pressable disabled={submitting} onPress={resendVerification}>
-                      <Text style={styles.resendText}>Resend verification email</Text>
-                    </Pressable>
-                  )}
+                  <Text style={styles.fieldLabel}>
+                    Create a password
+                  </Text>
+
+                  <TextInput
+                    style={styles.input}
+                    placeholder="At least 8 characters"
+                    secureTextEntry
+                    value={password}
+                    onChangeText={setPassword}
+                  />
+
+                  <MainButton
+                    title="Next"
+                    onPress={nextFromVerification}
+                  />
                 </>
               )}
 
@@ -539,7 +423,7 @@ async function completeProfile() {
                 </View>
               )}
 
-              {/* Resume an existing Firebase account. */}
+              {/* Resume an existing demo identity; no password authentication yet. */}
               {step === 'login' && (
                 <>
                   <Text style={styles.stepLabel}>WELCOME BACK</Text>
@@ -559,34 +443,13 @@ async function completeProfile() {
                     onChangeText={setEmail}
                   />
 
-                  <TextInput
-                    style={styles.input}
-                    placeholder="Password"
-                    placeholderTextColor="#626B7A"
-                    secureTextEntry
-                    value={password}
-                    onChangeText={setPassword}
-                  />
-
-                  <Text style={styles.stepLabel}>Use the password you created.</Text>
+                  <Text style={styles.stepLabel}>Demo profiles use your email to resume. No password is checked.</Text>
 
                   <MainButton
                     title={submitting ? 'Opening...' : 'Log In'}
                     onPress={() => { void login(); }}
                     disabled={submitting}
                   />
-
-                  {!!authError && <Text style={styles.authError}>{authError}</Text>}
-
-                  <Text style={styles.orText}>or</Text>
-
-                  <Pressable
-                    style={styles.googleButton}
-                    disabled={submitting}
-                    onPress={() => { void loginGoogle(); }}
-                  >
-                    <Text style={styles.googleButtonText}>Continue with Google</Text>
-                  </Pressable>
                 </>
               )}
 
@@ -666,10 +529,6 @@ const styles = StyleSheet.create({
     }),
     color: '#262D42',
     letterSpacing: -1,
-  },
-  brandLogo: {
-    width: 310,
-    height: 165,
   },
   tagline: {
     marginTop: 12,
@@ -752,38 +611,6 @@ const styles = StyleSheet.create({
     color: '#465FA5',
     fontSize: 13,
     marginBottom: 12,
-  },
-  authError: {
-    color: '#B5414E',
-    fontSize: 14,
-    lineHeight: 20,
-    marginBottom: 12,
-  },
-  resendText: {
-    color: '#465FA5',
-    textAlign: 'center',
-    fontSize: 15,
-    fontWeight: '600',
-    paddingVertical: 14,
-  },
-  orText: {
-    color: '#777D8C',
-    textAlign: 'center',
-    marginVertical: 12,
-  },
-  googleButton: {
-    minHeight: 54,
-    borderRadius: 14,
-    borderWidth: 1,
-    borderColor: '#B8BECA',
-    backgroundColor: '#FFFFFF',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  googleButtonText: {
-    color: '#262D42',
-    fontSize: 16,
-    fontWeight: '600',
   },
   fieldLabel: {
     color: '#262D42',

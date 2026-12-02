@@ -2,7 +2,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { File } from 'expo-file-system';
 import { VLOG_POSTS_KEY } from '@/constants/storage';
 import type { SavedVlog } from '@/types/vlog';
-import { createVlogStore } from '@/utils/vlog-timeline';
+import { createVlogStore, hasVlogForHour } from '@/utils/vlog-timeline';
 import { ensureDemoProfile, userStorageKey } from '@/storage/demo-profile';
 import { DemoApiError, demoRequest, normalizeVlog, uploadSharedVlog } from '@/services/demo-api';
 
@@ -43,15 +43,14 @@ export async function loadSavedVlogs(): Promise<SavedVlog[]> {
   return [...remote.map(normalizeVlog), ...legacy];
 }
 
-export async function savePersonalVlog(capturedAt: string, createPost: () => Promise<SavedVlog>, groupIds: string[] = [], saveToPersonal = true, replaceGroupIds: string[] = []) {
+export async function savePersonalVlog(capturedAt: string, createPost: () => Promise<SavedVlog>, groupIds: string[] = [], requestId?: string) {
   const profile = await ensureDemoProfile();
-  // Multiple clips may share an hour. The clip ID makes a retried upload
-  // idempotent, and the server rejects only an actual ID collision.
+  if (hasVlogForHour((await loadSavedVlogs()).filter(post => post.id !== requestId), capturedAt)) return { saved: false } as const;
   const post = await createPost();
   try {
-    return { saved: true, post: await uploadSharedVlog(post, groupIds, profile.id, saveToPersonal, replaceGroupIds) } as const;
+    return { saved: true, post: await uploadSharedVlog(post, groupIds, profile.id) } as const;
   } catch (error) {
-    if (error instanceof DemoApiError && error.status === 409 && error.message.includes('ID is already in use')) return { saved: false } as const;
+    if (error instanceof DemoApiError && error.status === 409 && error.message.includes('Vlog taken')) return { saved: false } as const;
     throw error;
   }
 }

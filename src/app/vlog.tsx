@@ -17,15 +17,11 @@ import {
   StyleSheet,
   Text,
   View,
-  type GestureResponderEvent,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import RecordButton from '@/components/RecordButton';
-import WebCameraView, { type WebCameraHandle } from '@/components/WebCameraView';
-import { uploadLibraryMedia } from '@/services/demo-api';
 
+type ZoomPreset = '0.5' | '1' | '2';
 type TimerDelay = 0 | 3 | 5;
-type CameraController = WebCameraHandle;
 
 function formatClock(date: Date): string {
   return date.toLocaleTimeString('en-US', {
@@ -61,7 +57,7 @@ function NavItem({
 
 export default function VlogScreen() {
   const { groupId } = useLocalSearchParams<{ groupId?: string }>();
-  const cameraRef = useRef<CameraController | null>(null);
+  const cameraRef = useRef<CameraView>(null);
   const requested = useRef(false);
   const recordingRef = useRef(false);
   const fillAnimationRef = useRef<Animated.CompositeAnimation | null>(null);
@@ -74,13 +70,12 @@ export default function VlogScreen() {
   const [recording, setRecording] = useState(false);
   const [clock, setClock] = useState(new Date());
   const [captureTime, setCaptureTime] = useState<Date | null>(null);
-  const [zoom, setZoom] = useState(0);
-  const pinchStartDistance = useRef<number | null>(null);
-  const pinchStartZoom = useRef(0);
+  const [zoom, setZoom] = useState<ZoomPreset>('1');
+  const [ultraWide, setUltraWide] = useState<string | null>(null);
+  const [wide, setWide] = useState<string | null>(null);
   const [torch, setTorch] = useState(false);
   const [delay, setDelay] = useState<TimerDelay>(0);
   const [countdown, setCountdown] = useState<number | null>(null);
-  const [snapshotBusy, setSnapshotBusy] = useState(false);
 
   useEffect(() => {
     const clockInterval = setInterval(() => setClock(new Date()), 1000);
@@ -103,10 +98,21 @@ export default function VlogScreen() {
 
   async function onCameraReady() {
     setReady(true);
-    // Zoom is controlled continuously with a pinch gesture.
+    if (facing !== 'back' || Platform.OS !== 'ios' || !cameraRef.current) return;
+    try {
+      const lenses = await cameraRef.current.getAvailableLensesAsync();
+      setUltraWide(lenses.find(item => /ultra.?wide/i.test(item)) ?? null);
+      setWide(lenses.find(item => /wide.?angle/i.test(item) && !/ultra/i.test(item)) ?? null);
+    } catch (error) {
+      console.log('Unable to detect optional lenses', error);
+    }
   }
 
-  const cameraZoom = zoom;
+  const selectedLens = facing === 'back'
+    ? zoom === '0.5' ? ultraWide ?? undefined : wide ?? undefined
+    : undefined;
+  // Expo's 0..1 zoom scale is not an exact 2x multiplier.
+  const cameraZoom = zoom === '2' ? 0.12 : 0;
   const busy = recording || countdown !== null;
 
   async function recordNow() {
@@ -120,25 +126,27 @@ export default function VlogScreen() {
     progress.setValue(0);
 
     try {
-      // The camera result controls navigation. The 20-second fill is only a
-      // visual indicator and must never prevent a manually stopped recording
-      // from opening the review screen.
-      const recordingPromise = cameraRef.current.recordAsync({ maxDuration: 20 });
-      const animation = Animated.timing(progress, {
-        toValue: 1,
-        duration: 20000,
-        easing: Easing.linear,
-        useNativeDriver: false, // Width animations require the JS driver.
+      // The native camera creates the file. The visual 3-second fill
+      // runs in parallel, and we navigate only after BOTH are finished.
+      const recordingPromise = cameraRef.current.recordAsync({ maxDuration: 3 });
+      const fillPromise = new Promise<boolean>((resolve) => {
+        const animation = Animated.timing(progress, {
+          toValue: 1,
+          duration: 3000,
+          easing: Easing.linear,
+          useNativeDriver: false, // Width animations require the JS driver.
+        });
+        fillAnimationRef.current = animation;
+        animation.start(({ finished }) => resolve(finished));
       });
-      fillAnimationRef.current = animation;
-      animation.start();
 
-      const video = await recordingPromise;
+      const [video, fillCompleted] = await Promise.all([recordingPromise, fillPromise]);
+      if (!fillCompleted) return;
 
       if (video?.uri) {
         router.replace({
           pathname: '/vlog-review',
-          params: { uri: video.uri, capturedAt: start.toISOString(), showCancelChoice: '1', ...(groupId ? { groupId } : {}) },
+          params: { uri: video.uri, capturedAt: start.toISOString(), ...(groupId ? { groupId } : {}) },
         });
       } else {
         Alert.alert('No recording', 'Please try again.');
@@ -175,67 +183,8 @@ export default function VlogScreen() {
     }, 1000);
   }
 
-  function stopCapture() {
-    if (!recording || !cameraRef.current) return;
-    cameraRef.current.stopRecording();
-    fillAnimationRef.current?.stop();
-    fillAnimationRef.current = null;
-  }
-
-  function cancelRecording() {
-    if (recording) {
-      stopCapture();
-      return;
-    }
-    if (countdownRef.current) clearInterval(countdownRef.current);
-    countdownRef.current = null;
-    setCountdown(null);
-    router.back();
-  }
-
-  async function takeSnapshot() {
-    if (!ready || busy || snapshotBusy || !cameraRef.current) return;
-    setSnapshotBusy(true);
-    try {
-      const photo = await cameraRef.current.takePictureAsync({ quality: 0.9, skipProcessing: false });
-      if (!photo?.uri) throw new Error('The snapshot could not be created.');
-      await uploadLibraryMedia(photo.uri, 'photo');
-      Alert.alert('Snapshot saved', 'The photo was added to your Photo Library.');
-    } catch (error) {
-      Alert.alert('Snapshot failed', error instanceof Error ? error.message : 'Please try again.');
-    } finally {
-      setSnapshotBusy(false);
-    }
-  }
-
   function cycleTimer() {
     setDelay(current => current === 0 ? 3 : current === 3 ? 5 : 0);
-  }
-
-  function pinchDistance(event: GestureResponderEvent): number | null {
-    const touches = event.nativeEvent.touches;
-    if (touches.length < 2) return null;
-    const [first, second] = touches;
-    return Math.hypot(first.pageX - second.pageX, first.pageY - second.pageY);
-  }
-
-  function handlePinchStart(event: GestureResponderEvent) {
-    const distance = pinchDistance(event);
-    if (distance === null) return;
-    pinchStartDistance.current = distance;
-    pinchStartZoom.current = zoom;
-  }
-
-  function handlePinchMove(event: GestureResponderEvent) {
-    if (pinchStartDistance.current === null) return;
-    const distance = pinchDistance(event);
-    if (distance === null) return;
-    const change = (distance - pinchStartDistance.current) / Math.max(pinchStartDistance.current, 1);
-    setZoom(Math.min(1, Math.max(0, pinchStartZoom.current + change * 0.8)));
-  }
-
-  function handlePinchEnd() {
-    pinchStartDistance.current = null;
   }
 
   function flipCamera() {
@@ -243,7 +192,9 @@ export default function VlogScreen() {
     if (busy) return;
     setReady(false);
     setTorch(false);
-    setZoom(0);
+    setZoom('1');
+    setUltraWide(null);
+    setWide(null);
     setFacing(current => current === 'back' ? 'front' : 'back');
   }
 
@@ -276,7 +227,7 @@ export default function VlogScreen() {
         ) : !permissionsGranted ? (
           <View style={styles.permissionPane}>
             <Ionicons name="videocam-outline" size={54} color="white" />
-            <Text style={styles.permissionText}>Camera and microphone are needed for vlogs up to 20 seconds.</Text>
+            <Text style={styles.permissionText}>Camera and microphone are needed for 3-second vlogs.</Text>
             <Pressable style={styles.permissionButton} onPress={() => { void retryPermissions(); }}>
               <Text style={styles.permissionButtonText}>Allow Camera & Microphone</Text>
             </Pressable>
@@ -284,40 +235,23 @@ export default function VlogScreen() {
           </View>
         ) : (
           <>
-            <Pressable style={styles.cancelButton} onPress={cancelRecording} accessibilityRole="button" accessibilityLabel={recording ? 'Stop recording and choose what to do' : 'Cancel recording'}>
-              <Ionicons name="close" size={30} color="#FFFFFF" />
-            </Pressable>
-          <View style={[styles.fill, Platform.OS === 'web' ? ({ touchAction: 'none' } as object) : null]} onStartShouldSetResponder={() => true} onMoveShouldSetResponder={() => true} onTouchStart={handlePinchStart} onTouchMove={handlePinchMove} onTouchEnd={handlePinchEnd} onTouchCancel={handlePinchEnd}>
-            {Platform.OS === 'web' ? (
-              <WebCameraView
-                key={facing}
-                ref={cameraRef}
-                style={styles.fill}
-                facing={facing}
-                zoom={zoom}
-                enableTorch={torch && facing === 'back'}
-                onCameraReady={() => { void onCameraReady(); }}
-                onMountError={e => Alert.alert('Camera error', e.message)}
-              />
-            ) : (
-              <CameraView
-                key={facing}
-                ref={cameraRef as never}
-                style={styles.fill}
-                facing={facing}
-                mode="video"
-                mute={false}
-                zoom={cameraZoom}
-                enableTorch={torch && facing === 'back'}
-                videoQuality="720p"
-                responsiveOrientationWhenOrientationLocked
-                onCameraReady={() => { void onCameraReady(); }}
-                onMountError={e => Alert.alert('Camera error', e.message)}
-              />
-            )}
-            </View>
+            <CameraView
+              key={facing}
+              ref={cameraRef}
+              style={styles.fill}
+              facing={facing}
+              mode="video"
+              mute={false}
+              zoom={cameraZoom}
+              selectedLens={selectedLens}
+              enableTorch={torch && facing === 'back'}
+              videoQuality="720p"
+              responsiveOrientationWhenOrientationLocked
+              onCameraReady={() => { void onCameraReady(); }}
+              onMountError={e => Alert.alert('Camera error', e.message)}
+            />
 
-            {/* Rotated clock stays centered. The recording indicator sits above it
+            {/* Rotated clock stays centered. The pill sits above it
                 in landscape coordinates (screen-right in portrait).
                 These are UI overlays; neither is written to the MP4. */}
             <View pointerEvents="none" style={styles.clockOverlay}>
@@ -339,26 +273,44 @@ export default function VlogScreen() {
             </View>
 
             <View style={styles.cameraControls}>
-              <Text style={styles.zoomHint}>Pinch in or out to zoom</Text>
+              <View style={styles.zoomRow}>
+                {(['0.5', '1', '2'] as const).map(preset => {
+                  const available = preset !== '0.5' || (facing === 'back' && ultraWide !== null);
+                  return (
+                    <Pressable
+                      key={preset}
+                      disabled={!available || busy}
+                      onPress={() => setZoom(preset)}
+                      style={[styles.zoomButton, zoom === preset && styles.zoomSelected]}
+                    >
+                      <Text style={[styles.zoomText, zoom === preset && styles.zoomSelectedText, !available && styles.zoomUnavailable]}>
+                        {preset}
+                      </Text>
+                    </Pressable>
+                  );
+                })}
+              </View>
               <View style={styles.captureRow}>
                 <Pressable
                   style={styles.toolButton}
                   disabled={busy || facing === 'front'}
                   onPress={() => setTorch(current => !current)}
-                  accessibilityLabel="Toggle camera flash"
+                  accessibilityLabel="Toggle torch"
                 >
                   <Ionicons name={torch ? 'flash' : 'flash-off-outline'} size={27} color={torch ? '#FFD570' : 'white'} />
                 </Pressable>
-                <Pressable style={styles.toolButton} disabled={busy || snapshotBusy} onPress={() => { void takeSnapshot(); }} accessibilityLabel="Take snapshot">
-                  <Ionicons name="camera-outline" size={27} color={snapshotBusy ? '#777777' : 'white'} />
+                <Pressable style={styles.toolButton} disabled={busy} onPress={cycleTimer} accessibilityLabel="Set timer">
+                  <Ionicons name="timer-outline" size={27} color="white" />
+                  {delay !== 0 && <Text style={styles.timerText}>{delay}s</Text>}
                 </Pressable>
-                <RecordButton
-                  onPress={recording ? stopCapture : startCapture}
-                  disabled={!ready || countdown !== null || snapshotBusy}
-                  recording={recording}
-                  accessibilityLabel={recording ? 'Stop recording' : 'Record vlog up to 20 seconds'}
-                  size={78}
-                />
+                <Pressable
+                  style={[styles.shutter, (!ready || busy) && styles.disabled]}
+                  disabled={!ready || busy}
+                  onPress={startCapture}
+                  accessibilityLabel="Record 3-second vlog"
+                >
+                  <View style={styles.pillMark}><View style={styles.pillRed} /><View style={styles.pillWhite} /></View>
+                </Pressable>
                 <Pressable
                   style={styles.flipButton}
                   disabled={busy}
@@ -366,10 +318,6 @@ export default function VlogScreen() {
                   accessibilityLabel="Switch camera"
                 >
                   <Ionicons name="camera-reverse-outline" size={31} color={busy ? '#777777' : 'white'} />
-                </Pressable>
-                <Pressable style={styles.toolButton} disabled={busy || snapshotBusy} onPress={cycleTimer} accessibilityLabel="Set timer">
-                  <Ionicons name="timer-outline" size={27} color="white" />
-                  {delay !== 0 && <Text style={styles.timerText}>{delay}s</Text>}
                 </Pressable>
               </View>
             </View>
@@ -392,7 +340,6 @@ const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: '#FFFFFF' },
   cameraArea: { flex: 1, backgroundColor: '#181C26', overflow: 'hidden' },
   fill: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 },
-  cancelButton: { position: 'absolute', top: 20, left: 18, zIndex: 5, width: 46, height: 46, borderRadius: 23, alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(0,0,0,0.45)' },
   permissionPane: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 18, padding: 25 },
   permissionText: { color: '#FFFFFF', fontSize: 19, textAlign: 'center' },
   permissionNote: { color: '#BCC3D1', textAlign: 'center', fontSize: 12 },
@@ -407,10 +354,20 @@ const styles = StyleSheet.create({
   redProgress: { height: '100%', backgroundColor: '#E74E5B' },
   yellowProgress: { height: '100%', backgroundColor: '#FFD661' },
   cameraControls: { position: 'absolute', bottom: 22, left: 0, right: 0 },
-  zoomHint: { alignSelf: 'center', color: 'rgba(255,255,255,0.85)', fontSize: 12, marginBottom: 16 },
+  zoomRow: { flexDirection: 'row', justifyContent: 'center', gap: 13, marginBottom: 22 },
+  zoomButton: { width: 40, height: 40, borderRadius: 20, backgroundColor: 'rgba(0,0,0,0.55)', alignItems: 'center', justifyContent: 'center' },
+  zoomSelected: { backgroundColor: '#FFFFFF' },
+  zoomText: { color: '#FFFFFF', fontWeight: 'bold', fontSize: 14 },
+  zoomSelectedText: { color: '#262D42' },
+  zoomUnavailable: { color: '#8C8C8C' },
   captureRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-around', paddingHorizontal: 8 },
   toolButton: { width: 38, height: 56, alignItems: 'center', justifyContent: 'center' },
   timerText: { color: '#FFFFFF', fontSize: 10 },
+  shutter: { width: 80, height: 80, borderRadius: 40, borderWidth: 4, borderColor: '#FFFFFF', backgroundColor: 'rgba(0,0,0,0.35)', alignItems: 'center', justifyContent: 'center' },
+  disabled: { opacity: 0.5 },
+  pillMark: { width: 46, height: 24, borderRadius: 12, flexDirection: 'row', overflow: 'hidden', borderWidth: 2, borderColor: '#FFFFFF', transform: [{ rotate: '-35deg' }] },
+  pillRed: { backgroundColor: '#DC4A55', width: '50%' },
+  pillWhite: { backgroundColor: '#FFFFFF', flex: 1 },
   flipButton: { width: 44, height: 56, alignItems: 'center', justifyContent: 'center' },
   bottomNav: { height: 68, backgroundColor: '#FFFFFF', borderTopWidth: 2, borderTopColor: '#D8DBE2', flexDirection: 'row', alignItems: 'center', justifyContent: 'space-around' },
   navItem: { width: 48, height: 48, borderRadius: 16, alignItems: 'center', justifyContent: 'center' },
