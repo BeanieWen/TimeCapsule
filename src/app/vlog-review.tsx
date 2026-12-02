@@ -1,7 +1,7 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useVideoPlayer, VideoView } from 'expo-video';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
@@ -45,7 +45,15 @@ export default function VlogReviewScreen() {
   const profile = useLocalProfile();
   const { groups, error: groupError, refresh: refreshGroups, loaded: groupsLoaded } = useDemoGroups();
   const [selectedGroups, setSelectedGroups] = useState<string[]>(() => requestedGroupId ? [requestedGroupId] : []);
-  const [clipId] = useState(() => `vlog-${Date.now()}-${Math.random().toString(36).slice(2)}`);
+  // Expo Router may reuse this screen when another recording is opened. The
+  // ID must therefore be derived from the current clip, not created once for
+  // the lifetime of the mounted screen. A stable hash also keeps render pure.
+  const clipId = useMemo(() => {
+    const source = `${uri ?? ''}|${capturedAt ?? ''}`;
+    let hash = 2166136261;
+    for (let index = 0; index < source.length; index += 1) hash = Math.imul(hash ^ source.charCodeAt(index), 16777619);
+    return `vlog-${(hash >>> 0).toString(36)}`;
+  }, [uri, capturedAt]);
   const [caption, setCaption] = useState('');
   const [saving, setSaving] = useState(false);
   const [showCancelChoiceModal, setShowCancelChoiceModal] = useState(showCancelChoice === '1');
