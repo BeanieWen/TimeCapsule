@@ -1,5 +1,4 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
-import { Directory, File, Paths } from 'expo-file-system';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useVideoPlayer, VideoView } from 'expo-video';
 import { useEffect, useRef, useState } from 'react';
@@ -84,18 +83,12 @@ export default function VlogReviewScreen() {
     if (!processedUri || !capturedAt || savingRef.current) return;
     savingRef.current = true;
     setSaving(true);
-    let destination: File | undefined;
     try {
       const result = await savePersonalVlog(capturedAt, async () => {
-        // The hourly check runs before retaining any new video file.
-        const folder = new Directory(Paths.document, 'timecapsule-vlogs');
-        folder.create({ idempotent: true, intermediates: true });
-        destination = new File(folder, `vlog-${Date.now()}-${Math.random().toString(36).slice(2)}.mp4`);
-        new File(processedUri).copy(destination);
         return {
           id: clipId,
           author: 'You',
-          uri: destination.uri,
+          uri: processedUri,
           capturedAt,
           caption: caption.trim(),
         };
@@ -112,8 +105,6 @@ export default function VlogReviewScreen() {
       console.log(error);
       Alert.alert('Unable to add clip', error instanceof Error ? error.message : 'Please try again.');
     } finally {
-      // The server retains the saved MP4; this intermediate local copy is disposable.
-      if (destination) deleteTemporaryVideo(destination.uri);
       savingRef.current = false;
       setSaving(false);
     }
@@ -129,7 +120,7 @@ export default function VlogReviewScreen() {
     <SafeAreaView style={styles.screen}>
       <KeyboardAvoidingView style={styles.flex} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
         <View style={styles.header}>
-          <Pressable disabled={saving} onPress={() => { if (uri) setShowCancelChoiceModal(true); else discardClip(); }} accessibilityLabel="Cancel recording">
+          <Pressable disabled={saving} onPress={discardClip} accessibilityLabel="Discard recording">
             <Ionicons name="close" size={30} color="#262D42" />
           </Pressable>
           <Pressable disabled={!canSave} onPress={() => { void addToVlog(); }} accessibilityLabel="Add clip to your vlogs">

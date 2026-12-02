@@ -64,7 +64,6 @@ export default function VlogScreen() {
   const recordingRef = useRef(false);
   const fillAnimationRef = useRef<Animated.CompositeAnimation | null>(null);
   const fillResolveRef = useRef<((finished: boolean) => void) | null>(null);
-  const openCancelChoiceRef = useRef(false);
   const [progress] = useState(() => new Animated.Value(0));
   const countdownRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const [cameraPermission, requestCameraPermission] = useCameraPermissions();
@@ -155,9 +154,8 @@ export default function VlogScreen() {
       if (video?.uri) {
         router.replace({
           pathname: '/vlog-review',
-          params: { uri: video.uri, capturedAt: start.toISOString(), ...(groupId ? { groupId } : {}), ...(openCancelChoiceRef.current ? { showCancelChoice: '1' } : {}) },
+          params: { uri: video.uri, capturedAt: start.toISOString(), showCancelChoice: '1', ...(groupId ? { groupId } : {}) },
         });
-        openCancelChoiceRef.current = false;
       } else {
         Alert.alert('No recording', 'Please try again.');
       }
@@ -193,9 +191,8 @@ export default function VlogScreen() {
     }, 1000);
   }
 
-  function stopCapture(openCancelChoice = false) {
+  function stopCapture() {
     if (!recording || !cameraRef.current) return;
-    openCancelChoiceRef.current = openCancelChoice;
     cameraRef.current.stopRecording();
     fillAnimationRef.current?.stop();
     fillAnimationRef.current = null;
@@ -205,7 +202,7 @@ export default function VlogScreen() {
 
   function cancelRecording() {
     if (recording) {
-      stopCapture(true);
+      stopCapture();
       return;
     }
     if (countdownRef.current) clearInterval(countdownRef.current);
