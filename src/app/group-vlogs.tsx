@@ -147,7 +147,10 @@ export default function GroupVlogsScreen() {
           <Ionicons name="chevron-forward" size={18} color="#858B9B" accessible={false} />
         </Pressable>
         <Pressable style={styles.calendarButton} onPress={() => feed && router.push({ pathname: '/group-calendar', params: { groupId, groupName: feed.group.name } })} accessibilityRole="button" accessibilityLabel="Open shared group calendar"><Ionicons name="calendar-outline" size={23} color="#465FA5" /></Pressable>
-        <View style={styles.headerButton} />
+        <View style={styles.dayArrows}>
+          <Pressable disabled={selectedDay === dayStart(new Date(0).getTime())} style={styles.dayArrow} onPress={() => changeDay(-1)} accessibilityRole="button" accessibilityLabel="Previous group day"><Ionicons name="chevron-back" size={22} color={colors.mutedText} /></Pressable>
+          <Pressable disabled={selectedDay === dayStart(now)} style={styles.dayArrow} onPress={() => changeDay(1)} accessibilityRole="button" accessibilityLabel="Next group day"><Ionicons name="chevron-forward" size={22} color={colors.mutedText} /></Pressable>
+        </View>
       </View>
       {!!toast && <View pointerEvents="none" style={styles.toast}><Text style={styles.toastText}>{toast}</Text></View>}
       {!!error && <Text style={styles.error}>{error}</Text>}
@@ -177,7 +180,6 @@ export default function GroupVlogsScreen() {
                 </Pressable>
               </View>;
             })}
-            <Text style={styles.swipeHint}>swipe left or right to scroll</Text>
           </ScrollView>
         </View>
       )}
@@ -203,7 +205,7 @@ export default function GroupVlogsScreen() {
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: '#F7F6F2' }, header: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 14, height: 56 }, headerButton: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' }, groupTitle: { flex: 1, padding: 10, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6 }, calendarButton: { width: 44, height: 44, borderRadius: 16, backgroundColor: '#E9EBF3', alignItems: 'center', justifyContent: 'center' }, title: { flexShrink: 1, textAlign: 'center', fontSize: 19, fontWeight: '600', color: '#262D42' },
   loading: { flex: 1, justifyContent: 'center' }, error: { color: '#B5414E', padding: 14, textAlign: 'center' }, stage: { flex: 1 }, content: { padding: 18, gap: 16, paddingBottom: 24 },
-  swipeHint: { color: '#858B9B', fontSize: 12, textAlign: 'center', marginTop: 2 },
+  dayArrows: { flexDirection: 'row', alignItems: 'center', gap: 2, marginLeft: 4 }, dayArrow: { width: 34, height: 40, alignItems: 'center', justifyContent: 'center' },
   card: { borderRadius: 22, backgroundColor: '#FFFFFF', paddingBottom: 12, overflow: 'hidden' }, profileRow: { flexDirection: 'row', alignItems: 'center', gap: 12, padding: 16 }, name: { flex: 1, color: '#262D42', fontSize: 16, fontWeight: '600' }, cardActions: { flexDirection: 'row', alignItems: 'center', gap: 8, marginLeft: 'auto' }, iconAction: { width: 38, height: 38, borderRadius: 19, alignItems: 'center', justifyContent: 'center', backgroundColor: '#EEF1FA' },
   frame: { aspectRatio: 16 / 9, marginHorizontal: 12, borderRadius: 14, overflow: 'hidden', backgroundColor: '#151825' }, empty: { backgroundColor: '#CDD0D8' }, mediaOpenButton: { position: 'absolute', left: '50%', top: '50%', marginLeft: -25, marginTop: -25, width: 50, height: 50, borderRadius: 25, backgroundColor: 'rgba(38,45,66,0.78)', alignItems: 'center', justifyContent: 'center', zIndex: 2 }, annotations: { position: 'absolute', inset: 0, alignItems: 'center', justifyContent: 'center', gap: 7 }, clock: { fontSize: 19, color: '#FFFFFF', fontWeight: '600', textShadowColor: '#000000', textShadowRadius: 7 }, blankClock: { fontSize: 24, color: 'rgba(38,45,66,0.28)' }, caption: { color: '#FFFFFF', fontSize: 14, textAlign: 'center', paddingHorizontal: 16, textShadowColor: '#000000', textShadowRadius: 7 }, viewerBackdrop: { position: 'absolute', top: 0, right: 0, bottom: 0, left: 0, zIndex: 100, elevation: 100, backgroundColor: 'rgba(18,22,34,0.97)', alignItems: 'center', justifyContent: 'center', padding: 20 }, viewerClose: { position: 'absolute', top: 22, right: 22, zIndex: 2, width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(255,255,255,0.16)' }, viewerVideo: { width: '100%', height: '72%' }, viewerCaption: { color: '#FFFFFF', textAlign: 'center', marginTop: 12 }, replayButton: { flexDirection: 'row', alignItems: 'center', gap: 7, backgroundColor: '#465FA5', borderRadius: 12, paddingHorizontal: 15, paddingVertical: 10, marginTop: 14 }, replayText: { color: '#FFFFFF', fontWeight: '700' },
   librarySection: { backgroundColor: '#FFFFFF', borderRadius: 18, padding: 14, gap: 10 }, libraryTitle: { color: '#262D42', fontSize: 16, fontWeight: '700' }, libraryRow: { gap: 10 }, libraryTile: { width: 92, height: 72, borderRadius: 10, overflow: 'hidden', backgroundColor: '#CDD0D8' }, libraryImage: { width: '100%', height: '100%' }, libraryBadge: { position: 'absolute', right: 6, bottom: 6, backgroundColor: 'rgba(0,0,0,0.6)', borderRadius: 10, padding: 3 }, footer: { paddingHorizontal: 20, paddingVertical: 12, alignItems: 'flex-end' }, toast: { position: 'absolute', alignSelf: 'center', top: 110, zIndex: 10, backgroundColor: '#262D42', paddingHorizontal: 20, paddingVertical: 10, borderRadius: 22 }, toastText: { color: '#FFFFFF', fontSize: 14, fontWeight: '600' },
