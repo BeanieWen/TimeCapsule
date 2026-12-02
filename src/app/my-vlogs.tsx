@@ -27,6 +27,16 @@ function VlogVideo({ uri }: { uri: string }) {
   </View>;
 }
 
+function TimelineScrollbar({ index, count }: { index: number; count: number }) {
+  const thumb = count <= 1 ? 100 : Math.max(18, 100 / count);
+  const left = count <= 1 ? 0 : (index / Math.max(1, count - 1)) * (100 - thumb);
+  return (
+    <View style={styles.scrollTrack} accessibilityRole="adjustable" accessibilityLabel={`Timeline position ${index + 1} of ${count}`}>
+      <View style={[styles.scrollThumb, { width: `${thumb}%`, left: `${left}%` }]} />
+    </View>
+  );
+}
+
 export default function MyVlogsScreen() {
   const isFocused = useIsFocused();
   const { capturedAt } = useLocalSearchParams<{ capturedAt?: string }>();
@@ -187,11 +197,7 @@ export default function MyVlogsScreen() {
           }
         }}
       >
-        <View style={styles.counterRow} pointerEvents="none" accessible={false}>
-          {hours.map((hour, dotIndex) => (
-            <View key={hour.hour} style={[styles.counterDot, dotIndex === index && styles.activeCounterDot]} />
-          ))}
-        </View>
+        <TimelineScrollbar index={index} count={hours.length} />
         <Pressable style={styles.card} onPress={event => {
           if (!post || editor) return;
           changeHour(event.nativeEvent.locationX < stageWidth / 2 ? -1 : 1);
@@ -268,9 +274,8 @@ const styles = StyleSheet.create({
   dateToast: { position: 'absolute', top: 8, alignSelf: 'center', paddingHorizontal: 20, paddingVertical: 10, borderRadius: 22, backgroundColor: '#262D42' },
   dateToastText: { color: '#FFFFFF', fontSize: 14, fontWeight: '600' },
   stage: { flex: 1, paddingHorizontal: 18, paddingTop: 22 },
-  counterRow: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', alignItems: 'center', gap: 4, minHeight: 12, marginBottom: 14 },
-  counterDot: { width: 7, height: 7, borderRadius: 4, backgroundColor: '#C6CAD5' },
-  activeCounterDot: { backgroundColor: '#465FA5', transform: [{ scale: 1.3 }] },
+  scrollTrack: { position: 'relative', alignSelf: 'center', width: '72%', maxWidth: 280, height: 5, borderRadius: 3, backgroundColor: '#D9DDE7', overflow: 'hidden', marginBottom: 14 },
+  scrollThumb: { position: 'absolute', top: 0, bottom: 0, borderRadius: 3, backgroundColor: '#465FA5' },
   card: { borderRadius: 22, backgroundColor: '#FFFFFF', paddingBottom: 12, overflow: 'hidden' },
   profileRow: { flexDirection: 'row', alignItems: 'center', gap: 12, padding: 16 },
   name: { flex: 1, color: '#262D42', fontSize: 16, fontWeight: '600' },

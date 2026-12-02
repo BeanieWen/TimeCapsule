@@ -21,13 +21,19 @@ import { listLibraryMedia, type LibraryMedia } from '@/services/demo-api';
 import { loadSavedVlogs } from '@/storage/vlogs';
 import { useAppTheme } from '@/theme/AppTheme';
 
+function VideoThumbnail({ uri }: { uri: string }) {
+  const { colors } = useAppTheme();
+  const styles = createStyles(colors);
+  const player = useVideoPlayer(uri, instance => { instance.loop = true; instance.muted = true; instance.play(); });
+  return <VideoView key={uri} pointerEvents="none" player={player} style={styles.latestMedia} contentFit="cover" nativeControls={false} />;
+}
+
 function HomeMediaPreview({ item }: { item: LibraryMedia | null }) {
   const { colors } = useAppTheme();
   const styles = createStyles(colors);
-  const player = useVideoPlayer(item?.kind === 'video' ? item.uri : '', instance => { instance.loop = true; instance.muted = true; instance.play(); });
   if (!item) return <View style={styles.mediaEmpty}><Ionicons name="images-outline" size={25} color={colors.mutedText} /><Text style={styles.mediaEmptyText}>No media yet</Text></View>;
   if (item.kind === 'photo') return <Image source={{ uri: item.uri }} style={styles.latestMedia} resizeMode="cover" />;
-  return <VideoView pointerEvents="none" player={player} style={styles.latestMedia} contentFit="cover" nativeControls={false} />;
+  return <VideoThumbnail uri={item.uri} />;
 }
 
 export default function HomeScreen() {

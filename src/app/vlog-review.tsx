@@ -58,6 +58,7 @@ export default function VlogReviewScreen() {
   const [caption, setCaption] = useState('');
   const [saving, setSaving] = useState(false);
   const [showCancelChoiceModal, setShowCancelChoiceModal] = useState(showCancelChoice === '1');
+  const [uploadQueued, setUploadQueued] = useState(false);
   const savingRef = useRef(false);
   const uploadRequestedRef = useRef(false);
   const [attempt, setAttempt] = useState(0);
@@ -102,6 +103,7 @@ export default function VlogReviewScreen() {
   useEffect(() => {
     if (!processedUri || !uploadRequestedRef.current || savingRef.current) return;
     uploadRequestedRef.current = false;
+    setUploadQueued(false);
     void addToVlog();
   }, [processedUri]);
 
@@ -220,9 +222,12 @@ export default function VlogReviewScreen() {
               <Pressable disabled={saving} style={styles.uploadChoice} onPress={() => {
                 setShowCancelChoiceModal(false);
                 if (canSave) void addToVlog();
-                else uploadRequestedRef.current = true;
+                else {
+                  uploadRequestedRef.current = true;
+                  setUploadQueued(true);
+                }
               }} accessibilityRole="button">
-              <Text style={styles.uploadChoiceText}>{canSave ? 'Upload clip' : 'Preparing clip…'}</Text>
+              <Text style={styles.uploadChoiceText}>{saving ? 'Adding…' : uploadQueued ? 'Upload queued…' : canSave ? 'Upload clip' : 'Prepare and upload'}</Text>
             </Pressable>
             <Pressable disabled={saving} style={styles.discardChoice} onPress={discardClip} accessibilityRole="button">
               <Text style={styles.discardChoiceText}>Discard clip</Text>
