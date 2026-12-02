@@ -312,7 +312,7 @@ export default function ProfileScreen() {
               <Ionicons
                 name="camera"
                 size={17}
-                color="#FFFFFF"
+                color={colors.primaryForeground}
               />
             </View>
           </Pressable>
@@ -468,7 +468,7 @@ export default function ProfileScreen() {
                 <Ionicons
                   name="close"
                   size={24}
-                  color="#262D42"
+                  color={colors.text}
                 />
               </Pressable>
             </View>

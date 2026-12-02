@@ -6,6 +6,7 @@ import { Alert, Animated, KeyboardAvoidingView, Modal, PanResponder, Platform, P
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import ProfileAvatar from '@/components/ProfileAvatar';
+import { useAppTheme } from '@/theme/AppTheme';
 import { useFocusedClock } from '@/hooks/use-focused-clock';
 import { useLocalProfile } from '@/hooks/use-local-profile';
 import { deletePersonalVlog, loadSavedVlogs, updateVlogCaption } from '@/storage/vlogs';
@@ -27,17 +28,8 @@ function VlogVideo({ uri }: { uri: string }) {
   </View>;
 }
 
-function TimelineScrollbar({ index, count }: { index: number; count: number }) {
-  const thumb = count <= 1 ? 100 : Math.max(18, 100 / count);
-  const left = count <= 1 ? 0 : (index / Math.max(1, count - 1)) * (100 - thumb);
-  return (
-    <View style={styles.scrollTrack} accessibilityRole="adjustable" accessibilityLabel={`Timeline position ${index + 1} of ${count}`}>
-      <View style={[styles.scrollThumb, { width: `${thumb}%`, left: `${left}%` }]} />
-    </View>
-  );
-}
-
 export default function MyVlogsScreen() {
+  const { colors } = useAppTheme();
   const isFocused = useIsFocused();
   const { capturedAt } = useLocalSearchParams<{ capturedAt?: string }>();
   const profile = useLocalProfile();
@@ -163,10 +155,10 @@ export default function MyVlogsScreen() {
   const blankClock = clock.replace(/\s/g, '').toLowerCase();
 
   return (
-    <SafeAreaView style={styles.screen}>
+    <SafeAreaView style={[styles.screen, { backgroundColor: colors.background }]}>
       <View style={styles.topBar}>
         <Pressable disabled={mutating} style={styles.backButton} onPress={() => router.dismissTo('/home')} accessibilityRole="button" accessibilityLabel="Return Home">
-          <Ionicons name="arrow-back" size={27} color="#262D42" />
+          <Ionicons name="arrow-back" size={27} color={colors.text} />
         </Pressable>
         <Animated.View pointerEvents="none" style={[styles.dateToast, { opacity: toastOpacity }]}>
           <Text style={styles.dateToastText}>{toastLabel}</Text>
@@ -196,10 +188,10 @@ export default function MyVlogsScreen() {
           }
         }}
       >
-        <View style={styles.card}>
+        <View style={[styles.card, { backgroundColor: colors.surface }]}>
           <View style={styles.profileRow}>
             <ProfileAvatar uri={profile.photoUri} size={42} />
-            <Text style={styles.name} numberOfLines={1}>{profile.name}</Text>
+            <Text style={[styles.name, { color: colors.text }]} numberOfLines={1}>{profile.name}</Text>
             {post && <View style={styles.cardActions}>
               <Pressable disabled={mutating} style={styles.iconAction} onPress={() => setEditor({ id: post.id, caption: post.caption })} hitSlop={8} accessibilityRole="button" accessibilityLabel="Edit vlog caption">
                 <Ionicons name="create-outline" size={21} color="#465FA5" />
@@ -223,18 +215,18 @@ export default function MyVlogsScreen() {
             )}
           </Pressable>
         </View>
-        <TimelineScrollbar index={index} count={hours.length} />
+        <Text style={styles.swipeHint}>swipe left or right to scroll</Text>
       </View>
 
       <View style={styles.footer} />
 
       <Modal transparent animationType="fade" visible={editor !== null && isFocused} onRequestClose={() => { if (!mutating) setEditor(null); }}>
         <KeyboardAvoidingView style={styles.modalBackdrop} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
-          <View style={styles.editorCard} accessibilityViewIsModal>
-            <Text style={styles.editorTitle}>Edit caption</Text>
+          <View style={[styles.editorCard, { backgroundColor: colors.surface }]} accessibilityViewIsModal>
+            <Text style={[styles.editorTitle, { color: colors.text }]}>Edit caption</Text>
             <TextInput
               autoFocus
-              style={styles.captionInput}
+              style={[styles.captionInput, { backgroundColor: colors.input, borderColor: colors.border, color: colors.text }]}
               value={editor?.caption ?? ''}
               onChangeText={caption => setEditor(current => current ? { ...current, caption } : null)}
               maxLength={70}
@@ -245,7 +237,7 @@ export default function MyVlogsScreen() {
               returnKeyType="done"
               onSubmitEditing={() => { void saveCaption(); }}
             />
-            <Text style={styles.characterCount}>{editor?.caption.length ?? 0}/70</Text>
+            <Text style={[styles.characterCount, { color: colors.mutedText }]}>{editor?.caption.length ?? 0}/70</Text>
             <View style={styles.editorActions}>
               <Pressable disabled={mutating} style={styles.actionButton} onPress={() => setEditor(null)} accessibilityRole="button">
                 <Text style={styles.actionText}>Cancel</Text>
@@ -268,8 +260,7 @@ const styles = StyleSheet.create({
   dateToast: { position: 'absolute', top: 8, alignSelf: 'center', paddingHorizontal: 20, paddingVertical: 10, borderRadius: 22, backgroundColor: '#262D42' },
   dateToastText: { color: '#FFFFFF', fontSize: 14, fontWeight: '600' },
   stage: { flex: 1, paddingHorizontal: 18, paddingTop: 22, paddingBottom: 14, justifyContent: 'space-between' },
-  scrollTrack: { position: 'relative', alignSelf: 'center', width: '72%', maxWidth: 280, height: 5, borderRadius: 3, backgroundColor: '#D9DDE7', overflow: 'hidden', marginTop: 14 },
-  scrollThumb: { position: 'absolute', top: 0, bottom: 0, borderRadius: 3, backgroundColor: '#465FA5' },
+  swipeHint: { color: '#858B9B', fontSize: 12, textAlign: 'center', marginBottom: 14 },
   card: { borderRadius: 22, backgroundColor: '#FFFFFF', paddingBottom: 12, overflow: 'hidden' },
   profileRow: { flexDirection: 'row', alignItems: 'center', gap: 12, padding: 16 },
   cardActions: { flexDirection: 'row', alignItems: 'center', gap: 8, marginLeft: 'auto' },

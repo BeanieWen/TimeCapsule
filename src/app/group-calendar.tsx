@@ -9,8 +9,10 @@ import { useFocusedClock } from '@/hooks/use-focused-clock';
 import { addGroupCalendarEvent, deleteGroupCalendarEvent, getGroupCalendar, updateGroupCalendarEvent } from '@/services/demo-api';
 import type { CalendarEvent } from '@/types/calendar';
 import { calendarDay, calendarEventRange, calendarMonth, upcomingCalendarEvents } from '@/utils/calendar';
+import { useAppTheme } from '@/theme/AppTheme';
 
 export default function GroupCalendarScreen() {
+  const { colors } = useAppTheme();
   const { groupId, groupName } = useLocalSearchParams<{ groupId?: string; groupName?: string }>();
   const now = useFocusedClock();
   const [events, setEvents] = useState<CalendarEvent[]>([]);
@@ -37,16 +39,16 @@ export default function GroupCalendarScreen() {
       { text: 'OK', style: 'cancel' },
     ]);
   }
-  return <SafeAreaView style={styles.screen} edges={['left', 'right', 'bottom']}>
-    <View style={styles.header}><Pressable style={styles.back} onPress={() => router.back()} accessibilityRole="button" accessibilityLabel="Return to group"><Ionicons name="arrow-back" size={27} color="#262D42" /></Pressable><View style={styles.headerTitle}><Text style={styles.title}>{groupName || 'Group'} Calendar</Text><Text style={styles.subtitle}>Shared with group members</Text></View></View>
+  return <SafeAreaView style={[styles.screen, { backgroundColor: colors.background }]} edges={['left', 'right', 'bottom']}>
+    <View style={styles.header}><Pressable style={styles.back} onPress={() => router.back()} accessibilityRole="button" accessibilityLabel="Return to group"><Ionicons name="arrow-back" size={27} color={colors.text} /></Pressable><View style={styles.headerTitle}><Text style={[styles.title, { color: colors.text }]}>{groupName || 'Group'} Calendar</Text><Text style={[styles.subtitle, { color: colors.mutedText }]}>Shared with group members</Text></View></View>
     {error && <Pressable onPress={() => { void load(); }}><Text style={styles.error}>{error} Tap to retry.</Text></Pressable>}
-    {loading ? <ActivityIndicator style={styles.loading} color="#465FA5" /> : <ScrollView contentContainerStyle={styles.content}>
-      <Text style={styles.sectionTitle}>Upcoming events</Text>
-      <ScrollView horizontal contentContainerStyle={styles.upcoming} showsHorizontalScrollIndicator={false}>{upcoming.length ? upcoming.map(event => <Pressable key={event.id} style={[styles.eventCard, { borderLeftColor: event.color }]} onPress={() => showEvent(event)}><Text style={styles.eventTitle} numberOfLines={2}>{event.title}</Text><Text style={styles.eventDate}>{calendarEventRange(event)}</Text></Pressable>) : <Text style={styles.emptyText}>No upcoming group events yet.</Text>}</ScrollView>
-      <View style={styles.monthHeader}><Text style={styles.monthTitle}>{new Date(month).toLocaleDateString('en-US', { month: 'long', year: 'numeric' })}</Text><View style={styles.monthActions}><Pressable style={styles.navButton} onPress={() => selectDay(calendarMonth(month, -1))}><Ionicons name="chevron-back" size={20} color="#465FA5" /></Pressable><Pressable style={styles.navButton} onPress={() => selectDay(calendarMonth(month, 1))}><Ionicons name="chevron-forward" size={20} color="#465FA5" /></Pressable></View></View>
+    {loading ? <ActivityIndicator style={styles.loading} color={colors.primary} /> : <ScrollView contentContainerStyle={styles.content}>
+      <Text style={[styles.sectionTitle, { color: colors.text }]}>Upcoming events</Text>
+      <ScrollView horizontal contentContainerStyle={styles.upcoming} showsHorizontalScrollIndicator={false}>{upcoming.length ? upcoming.map(event => <Pressable key={event.id} style={[styles.eventCard, { borderLeftColor: event.color, backgroundColor: colors.surface }]} onPress={() => showEvent(event)}><Text style={[styles.eventTitle, { color: colors.text }]} numberOfLines={2}>{event.title}</Text><Text style={[styles.eventDate, { color: colors.mutedText }]}>{calendarEventRange(event)}</Text></Pressable>) : <Text style={[styles.emptyText, { color: colors.mutedText }]}>No upcoming group events yet.</Text>}</ScrollView>
+      <View style={styles.monthHeader}><Text style={[styles.monthTitle, { color: colors.text }]}>{new Date(month).toLocaleDateString('en-US', { month: 'long', year: 'numeric' })}</Text><View style={styles.monthActions}><Pressable style={styles.navButton} onPress={() => selectDay(calendarMonth(month, -1))}><Ionicons name="chevron-back" size={20} color={colors.primary} /></Pressable><Pressable style={styles.navButton} onPress={() => selectDay(calendarMonth(month, 1))}><Ionicons name="chevron-forward" size={20} color={colors.primary} /></Pressable></View></View>
       <MonthCalendar month={month} events={events} today={now} selectedDay={selectedDay} onSelectDay={selectDay} onEventPress={showEvent} />
     </ScrollView>}
-    <Pressable style={styles.addButton} onPress={() => setEditing('new')} accessibilityRole="button" accessibilityLabel="Add shared group event"><Ionicons name="add" size={30} color="#FFFFFF" /></Pressable>
+    <Pressable style={styles.addButton} onPress={() => setEditing('new')} accessibilityRole="button" accessibilityLabel="Add shared group event"><Ionicons name="add" size={30} color={colors.primaryForeground} /></Pressable>
     {editing && groupId && <CalendarEventEditor initialDay={selectedDay} initialEvent={editing === 'new' ? undefined : editing} onClose={() => setEditing(null)} onSave={async event => { if (editing === 'new') await addGroupCalendarEvent(groupId, event); else await updateGroupCalendarEvent(groupId, event); setEditing(null); await load(); selectDay(calendarDay(Date.parse(event.startAt))); }} />}
   </SafeAreaView>;
 }
