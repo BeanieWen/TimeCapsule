@@ -41,7 +41,8 @@ export async function rotateVideo(uri: string, signal: AbortSignal): Promise<str
     } else {
       form.append('file', new File(uri));
     }
-    const response = await fetch(`${baseUrl}/rotate`, {
+    const request = Platform.OS === 'web' ? globalThis.fetch : fetch;
+    const response = await request(`${baseUrl}/rotate`, {
       method: 'POST', body: form, signal: controller.signal,
     });
     if (!response.ok) {

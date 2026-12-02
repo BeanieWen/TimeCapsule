@@ -14,6 +14,7 @@ export type AppColors = {
   iconBackground: string;
   input: string;
   primary: string;
+  primaryForeground: string;
   danger: string;
   logoTint: string;
 };
@@ -21,13 +22,13 @@ export type AppColors = {
 const lightColors: AppColors = {
   background: '#F7F6F2', surface: '#FFFFFF', surfaceMuted: '#E9EBF3', text: '#262D42',
   mutedText: '#777D8C', border: '#EEEEEE', iconBackground: '#E9EBF3', input: '#F0F1F5',
-  primary: '#465FA5', danger: '#C94B55', logoTint: '#262D42',
+  primary: '#465FA5', primaryForeground: '#FFFFFF', danger: '#C94B55', logoTint: '#262D42',
 };
 
 const darkColors: AppColors = {
   background: '#202226', surface: '#2D3036', surfaceMuted: '#414650', text: '#FFFFFF',
   mutedText: '#C3C7D0', border: '#474B54', iconBackground: '#414650', input: '#383C44',
-  primary: '#FFFFFF', danger: '#FF8A92', logoTint: '#FFFFFF',
+  primary: '#FFFFFF', primaryForeground: '#262D42', danger: '#FF8A92', logoTint: '#FFFFFF',
 };
 
 type ThemeValue = { darkMode: boolean; colors: AppColors; toggleDarkMode: () => void };

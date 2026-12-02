@@ -115,7 +115,7 @@ export default function CalendarScreen() {
         <MonthCalendar month={month} events={events} today={now} selectedDay={selectedDay} onSelectDay={selectDay} onEventPress={showEvent} />
       </ScrollView>
       <View style={styles.footer}>
-        <Pressable disabled={loading || loadError || deleting} style={[styles.addButton, (loading || loadError || deleting) && styles.disabled]} onPress={() => setEditing('new')} accessibilityRole="button" accessibilityLabel="Add a calendar event"><Ionicons name="add" size={30} color="#FFFFFF" /></Pressable>
+        <Pressable disabled={loading || loadError || deleting} style={[styles.addButton, (loading || loadError || deleting) && styles.disabled]} onPress={() => setEditing('new')} accessibilityRole="button" accessibilityLabel="Add a calendar event"><Ionicons name="add" size={30} color={colors.primaryForeground} /></Pressable>
       </View>
       {editing && <CalendarEventEditor initialDay={selectedDay} initialEvent={editing === 'new' ? undefined : editing} onClose={() => setEditing(null)} onSave={async event => {
         const saved = await (editing === 'new' ? addCalendarEvent(event) : updateCalendarEvent(event));

@@ -739,7 +739,7 @@ function createStyles(colors: ReturnType<typeof useAppTheme>['colors']) { return
     marginTop: 20,
   },
   saveButtonText: {
-    color: colors.primary === '#FFFFFF' ? '#262D42' : '#FFFFFF',
+    color: colors.primaryForeground,
     fontSize: 16,
     fontWeight: 'bold',
   },

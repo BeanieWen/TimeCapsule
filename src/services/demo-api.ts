@@ -34,7 +34,10 @@ export async function demoRequest<T>(path: string, options: { method?: string; b
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), options.body instanceof FormData ? 180_000 : 20_000);
   try {
-    const response = await fetch(`${demoBaseUrl()}/demo${path}`, {
+    // Mobile PWAs are web builds. Using the browser fetch path avoids the
+    // native Expo fetch adapter hanging on large multipart video uploads.
+    const request = Platform.OS === 'web' ? globalThis.fetch : fetch;
+    const response = await request(`${demoBaseUrl()}/demo${path}`, {
       method: options.method ?? 'GET', signal: controller.signal,
       headers: { ...(userId ? { 'X-Demo-User': userId } : {}), ...(options.body && !(options.body instanceof FormData) ? { 'Content-Type': 'application/json' } : {}) },
       body: options.body instanceof FormData ? options.body : options.body === undefined ? undefined : JSON.stringify(options.body),
