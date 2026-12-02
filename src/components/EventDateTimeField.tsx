@@ -2,8 +2,11 @@ import { DateTimePicker } from '@expo/ui/community/datetime-picker';
 import { useState } from 'react';
 import { Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import type { EventDateTimeFieldProps } from '@/types/calendar';
+import { useAppTheme } from '@/theme/AppTheme';
 
 export default function EventDateTimeField({ label, value, onChange, disabled }: EventDateTimeFieldProps) {
+  const { colors } = useAppTheme();
+  const styles = createStyles(colors);
   const [mode, setMode] = useState<'date' | 'time' | null>(null);
   return (
     <View style={styles.field}>
@@ -36,13 +39,13 @@ export default function EventDateTimeField({ label, value, onChange, disabled }:
   );
 }
 
-const styles = StyleSheet.create({
+function createStyles(colors: ReturnType<typeof useAppTheme>['colors']) { return StyleSheet.create({
   field: { gap: 8 },
-  label: { fontSize: 15, fontWeight: '600', color: '#262D42' },
+  label: { fontSize: 15, fontWeight: '600', color: colors.text },
   buttons: { flexDirection: 'row', gap: 10 },
-  button: { minHeight: 48, paddingHorizontal: 14, justifyContent: 'center', borderRadius: 12, backgroundColor: '#EEF0F5' },
+  button: { minHeight: 48, paddingHorizontal: 14, justifyContent: 'center', borderRadius: 12, backgroundColor: colors.input },
   dateButton: { flex: 1 },
-  value: { color: '#262D42', fontSize: 15 },
+  value: { color: colors.text, fontSize: 15 },
   done: { alignSelf: 'flex-end', minHeight: 44, paddingHorizontal: 12, justifyContent: 'center' },
-  doneText: { color: '#465FA5', fontSize: 15, fontWeight: '600' },
-});
+  doneText: { color: colors.primary, fontSize: 15, fontWeight: '600' },
+}); }

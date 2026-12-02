@@ -1,4 +1,5 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
+import * as Clipboard from 'expo-clipboard';
 import { router } from 'expo-router';
 import { useState } from 'react';
 import { KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
@@ -7,48 +8,70 @@ import VlogPill from '@/components/VlogPill';
 import { useDemoGroups } from '@/hooks/use-demo-groups';
 import { createGroup, joinGroup } from '@/services/demo-api';
 import { ensureDemoProfile } from '@/storage/demo-profile';
+import { useAppTheme } from '@/theme/AppTheme';
 
-export default function HomeGroups({ open, onClose }: { open: boolean; onClose: () => void }) {
+export default function HomeGroups({ open, onClose, onOpen }: { open: boolean; onClose: () => void; onOpen: () => void }) {
+  const { colors } = useAppTheme();
+  const styles = createStyles(colors);
   const { groups, error, refresh } = useDemoGroups();
-  const [mode, setMode] = useState<'options' | 'create' | 'join'>('options');
+  const [mode, setMode] = useState<'options' | 'create' | 'join' | 'created'>('options');
   const [name, setName] = useState('');
   const [code, setCode] = useState('');
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState('');
+  const [createdGroup, setCreatedGroup] = useState<{ id: string; name: string; code: string } | null>(null);
   function close() {
     if (saving) return;
-    setMode('options'); setName(''); setCode(''); setSaveError(''); onClose();
+    setMode('options'); setName(''); setCode(''); setSaveError(''); setCreatedGroup(null); onClose();
   }
   async function save() {
     if (saving || mode === 'options') return;
     setSaving(true); setSaveError('');
     try {
       await ensureDemoProfile();
-      if (mode === 'create') await createGroup(name);
-      else await joinGroup(code);
+      if (mode === 'create') {
+        const group = await createGroup(name);
+        setCreatedGroup(group);
+        setMode('created');
+        await refresh();
+        return;
+      }
+      if (mode === 'join') await joinGroup(code);
       await refresh();
       setMode('options'); setName(''); setCode(''); onClose();
     } catch (reason) { setSaveError(reason instanceof Error ? reason.message : 'Please try again.'); }
     finally { setSaving(false); }
   }
+  function finishCreate() { setMode('options'); setName(''); setCode(''); setSaveError(''); setCreatedGroup(null); onClose(); }
   return (
     <>
-      {groups.map(group => (
-        <Pressable key={group.id} style={styles.groupCard} accessibilityRole="button" accessibilityLabel={`Open ${group.name} group vlogs`} onPress={() => router.push({ pathname: '/group-vlogs', params: { groupId: group.id } })}>
-          <View style={styles.avatars}>
-            {group.members.length === 1 ? <ProfileAvatar uri={null} size={44} /> : group.members.slice(0, 3).map((member, index) => <View key={member.id} style={{ marginLeft: index ? -18 : 0 }}><ProfileAvatar uri={member.photoUri} size={44} /></View>)}
+      <View style={styles.groupsCell}>
+        <View style={styles.groupsHeader}>
+          <View style={styles.groupsTitleRow}><Ionicons name="people-outline" size={23} color="#465FA5" /><Text style={styles.groupsTitle}>Groups</Text></View>
+          <Pressable style={styles.addGroupButton} onPress={onOpen} accessibilityRole="button" accessibilityLabel="Create or join a group"><Ionicons name="add" size={25} color="#465FA5" /></Pressable>
+        </View>
+        {groups.length ? groups.map(group => (
+          <Pressable key={group.id} style={styles.groupRow} accessibilityRole="button" accessibilityLabel={`Open ${group.name} group vlogs`} onPress={() => router.push({ pathname: '/group-vlogs', params: { groupId: group.id } })}>
+            <View style={styles.avatars}>
+              {group.members.length === 1 ? <ProfileAvatar uri={null} size={40} /> : group.members.slice(0, 3).map((member, index) => <View key={member.id} style={{ marginLeft: index ? -18 : 0 }}><ProfileAvatar uri={member.photoUri} size={40} /></View>)}
+            </View>
+            <View style={styles.groupText}><Text style={styles.name} numberOfLines={1}>{group.name}</Text><Text style={styles.small}>{group.members.length} member{group.members.length === 1 ? '' : 's'}{group.locked ? ' · locked' : ''}</Text></View>
+            <Ionicons name="chevron-forward" size={20} color="#858B9B" />
+          </Pressable>
+        )) : (
+          <View style={styles.noGroupRow}>
+            <View style={styles.noGroupText}><Ionicons name="people-outline" size={22} color="#858B9B" /><Text style={styles.noGroupLabel}>Not currently in a group</Text></View>
+            <Pressable style={styles.inlineAddButton} onPress={onOpen} accessibilityRole="button" accessibilityLabel="Create or join a group"><Ionicons name="add" size={24} color="#465FA5" /></Pressable>
           </View>
-          <View style={styles.groupText}><Text style={styles.name} numberOfLines={1}>{group.name}</Text><Text style={styles.small}>vlog{group.locked ? ' · locked' : ''}</Text></View>
-          <VlogPill />
-        </Pressable>
-      ))}
+        )}
+      </View>
       {!!error && <Pressable style={styles.errorBox} onPress={refresh} accessibilityRole="button"><Text style={styles.error}>{error}</Text><Text style={styles.link}>Retry groups</Text></Pressable>}
       <Modal transparent visible={open} animationType="slide" onRequestClose={close}>
         <KeyboardAvoidingView style={styles.overlay} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
           <View style={styles.sheet} accessibilityViewIsModal>
             <View style={styles.header}>
               <Pressable disabled={saving} style={styles.button} onPress={close} accessibilityRole="button" accessibilityLabel="Cancel"><Ionicons name="close" size={26} color="#262D42" /></Pressable>
-              {mode !== 'options' && <Pressable disabled={saving || (mode === 'join' && !code.trim())} style={styles.button} onPress={() => { void save(); }} accessibilityRole="button"><Text style={styles.link}>{saving ? 'Saving...' : mode === 'create' ? 'Create' : 'Join'}</Text></Pressable>}
+              {mode !== 'options' && mode !== 'created' && <Pressable disabled={saving || (mode === 'join' && !code.trim())} style={styles.button} onPress={() => { void save(); }} accessibilityRole="button"><Text style={styles.link}>{saving ? 'Saving...' : mode === 'create' ? 'Create' : 'Join'}</Text></Pressable>}
             </View>
             <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.sheetContent}>
               {mode === 'options' ? (
@@ -56,6 +79,15 @@ export default function HomeGroups({ open, onClose }: { open: boolean; onClose: 
                   <Text style={styles.title}>Vlog groups</Text>
                   <Pressable style={styles.option} onPress={() => setMode('create')} accessibilityRole="button"><Ionicons name="add-circle-outline" size={25} color="#465FA5" /><Text style={styles.optionText}>Create a group</Text><Ionicons name="chevron-forward" size={20} color="#858B9B" /></Pressable>
                   <Pressable style={styles.option} onPress={() => setMode('join')} accessibilityRole="button"><Text style={styles.hash}>#</Text><Text style={styles.optionText}>Join with code</Text><Ionicons name="chevron-forward" size={20} color="#858B9B" /></Pressable>
+                </>
+              ) : mode === 'created' && createdGroup ? (
+                <>
+                  <View style={styles.titleRow}><VlogPill yellow /><Text style={styles.title}>Group Created</Text></View>
+                  <Text style={styles.label}>Share this Group ID with friends</Text>
+              <Pressable style={styles.codeBox} onPress={() => { void Clipboard.setStringAsync(createdGroup.code); }} accessibilityRole="button" accessibilityLabel="Copy group ID">
+                    <Text style={styles.code}>{createdGroup.code}</Text><Ionicons name="copy-outline" size={22} color="#465FA5" />
+                  </Pressable>
+                  <Pressable disabled={saving} style={styles.doneButton} onPress={finishCreate} accessibilityRole="button"><Text style={styles.link}>Done</Text></Pressable>
                 </>
               ) : (
                 <>
@@ -72,13 +104,15 @@ export default function HomeGroups({ open, onClose }: { open: boolean; onClose: 
     </>
   );
 }
-const styles = StyleSheet.create({
-  groupCard: { flexDirection: 'row', alignItems: 'center', gap: 12, borderRadius: 999, backgroundColor: '#FFFFFF', padding: 20, marginBottom: 16 },
-  avatars: { flexDirection: 'row', minWidth: 44 }, groupText: { flex: 1, gap: 3 }, name: { fontSize: 17, fontWeight: '600', color: '#262D42' }, small: { fontSize: 12, color: '#777D8C' },
+function createStyles(colors: ReturnType<typeof useAppTheme>['colors']) { return StyleSheet.create({
+  groupsCell: { backgroundColor: colors.surface, borderRadius: 20, padding: 18, marginBottom: 16 }, groupsHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 8 }, groupsTitleRow: { flexDirection: 'row', alignItems: 'center', gap: 10 }, groupsTitle: { fontSize: 19, fontWeight: '700', color: colors.text }, addGroupButton: { width: 40, height: 40, borderRadius: 20, backgroundColor: colors.iconBackground, alignItems: 'center', justifyContent: 'center' }, groupRow: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 62, borderTopWidth: 1, borderTopColor: colors.border, paddingVertical: 9 }, noGroupRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', borderTopWidth: 1, borderTopColor: colors.border, paddingTop: 14 }, noGroupText: { flexDirection: 'row', alignItems: 'center', gap: 10 }, noGroupLabel: { color: colors.mutedText, fontSize: 15 }, inlineAddButton: { width: 38, height: 38, borderRadius: 19, backgroundColor: colors.iconBackground, alignItems: 'center', justifyContent: 'center' },
+  avatars: { flexDirection: 'row', minWidth: 40 }, groupText: { flex: 1, gap: 3 }, name: { fontSize: 16, fontWeight: '600', color: colors.text }, small: { fontSize: 12, color: colors.mutedText },
   overlay: { flex: 1, justifyContent: 'flex-end', backgroundColor: 'rgba(0,0,0,0.3)' }, sheet: { maxHeight: '85%', minHeight: 350, borderTopLeftRadius: 28, borderTopRightRadius: 28, backgroundColor: '#F7F6F2', paddingBottom: 35 },
   header: { flexDirection: 'row', justifyContent: 'space-between', paddingHorizontal: 12, paddingTop: 10 }, button: { minWidth: 60, minHeight: 44, paddingHorizontal: 10, alignItems: 'center', justifyContent: 'center' },
-  sheetContent: { paddingHorizontal: 24, paddingBottom: 24, gap: 15 }, titleRow: { flexDirection: 'row', alignItems: 'center', gap: 14, marginVertical: 12 }, title: { fontSize: 24, fontWeight: 'bold', color: '#262D42' },
-  label: { color: '#777D8C', fontSize: 14 }, input: { padding: 16, borderRadius: 14, backgroundColor: '#FFFFFF', color: '#262D42', fontSize: 17 },
-  option: { flexDirection: 'row', alignItems: 'center', gap: 14, minHeight: 64, padding: 12, backgroundColor: '#FFFFFF', borderRadius: 15 }, optionText: { flex: 1, fontSize: 17, color: '#262D42' }, hash: { width: 25, textAlign: 'center', fontSize: 25, color: '#465FA5' },
-  link: { color: '#465FA5', fontSize: 16, fontWeight: '600' }, errorBox: { padding: 12, gap: 8, marginBottom: 12 }, error: { color: '#B5414E', fontSize: 13, lineHeight: 19 },
-});
+  sheetContent: { paddingHorizontal: 24, paddingBottom: 24, gap: 15 }, titleRow: { flexDirection: 'row', alignItems: 'center', gap: 14, marginVertical: 12 }, title: { fontSize: 24, fontWeight: 'bold', color: colors.text },
+  label: { color: colors.mutedText, fontSize: 14 }, input: { padding: 16, borderRadius: 14, backgroundColor: colors.surface, color: colors.text, fontSize: 17 },
+  multiline: { minHeight: 86, textAlignVertical: 'top' }, codeBox: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', padding: 18, borderRadius: 14, backgroundColor: colors.iconBackground }, code: { color: colors.text, fontSize: 28, fontWeight: 'bold', letterSpacing: 4 },
+  primaryButton: { alignItems: 'center', padding: 16, borderRadius: 14, backgroundColor: '#465FA5' }, primaryText: { color: '#FFFFFF', fontSize: 16, fontWeight: '700' }, doneButton: { alignItems: 'center', padding: 10 }, status: { color: '#465FA5', fontSize: 14, lineHeight: 20 },
+  option: { flexDirection: 'row', alignItems: 'center', gap: 14, minHeight: 64, padding: 12, backgroundColor: colors.surface, borderRadius: 15 }, optionText: { flex: 1, fontSize: 17, color: colors.text }, hash: { width: 25, textAlign: 'center', fontSize: 25, color: colors.primary },
+  link: { color: colors.primary, fontSize: 16, fontWeight: '600' }, errorBox: { padding: 12, gap: 8, marginBottom: 12 }, error: { color: colors.danger, fontSize: 13, lineHeight: 19 },
+}); }

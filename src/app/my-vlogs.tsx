@@ -4,7 +4,6 @@ import { useVideoPlayer, VideoView } from 'expo-video';
 import { useCallback, useMemo, useRef, useState } from 'react';
 import { Alert, Animated, KeyboardAvoidingView, Modal, PanResponder, Platform, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { useAppTheme } from '@/theme/AppTheme';
 
 import ProfileAvatar from '@/components/ProfileAvatar';
 import { useFocusedClock } from '@/hooks/use-focused-clock';
@@ -20,11 +19,25 @@ function VlogVideo({ uri }: { uri: string }) {
     instance.loop = true;
     instance.play();
   });
-  return <VideoView player={player} style={styles.video} contentFit="contain" nativeControls={false} />;
+  return <View style={styles.videoWrap}>
+    <VideoView player={player} style={styles.video} contentFit="contain" nativeControls />
+    <Pressable style={styles.replayOverlay} onPress={() => { player.currentTime = 0; player.play(); }} accessibilityRole="button" accessibilityLabel="Replay vlog">
+      <Ionicons name="refresh" size={22} color="#FFFFFF" />
+    </Pressable>
+  </View>;
+}
+
+function TimelineScrollbar({ index, count }: { index: number; count: number }) {
+  const thumb = count <= 1 ? 100 : Math.max(18, 100 / count);
+  const left = count <= 1 ? 0 : (index / Math.max(1, count - 1)) * (100 - thumb);
+  return (
+    <View style={styles.scrollTrack} accessibilityRole="adjustable" accessibilityLabel={`Timeline position ${index + 1} of ${count}`}>
+      <View style={[styles.scrollThumb, { width: `${thumb}%`, left: `${left}%` }]} />
+    </View>
+  );
 }
 
 export default function MyVlogsScreen() {
-  const { colors } = useAppTheme();
   const isFocused = useIsFocused();
   const { capturedAt } = useLocalSearchParams<{ capturedAt?: string }>();
   const profile = useLocalProfile();
@@ -106,10 +119,9 @@ export default function MyVlogsScreen() {
   function confirmDelete() {
     if (!post || mutating) return;
     const id = post.id;
-    Alert.alert('Delete vlog?', 'This clip and its caption will be deleted from your personal vlog and any groups it was shared with.', [
-      { text: 'Cancel', style: 'cancel' },
-      { text: 'Delete', style: 'destructive', onPress: () => { void changeSavedVlog(() => deletePersonalVlog(id)); } },
-    ]);
+    // Delete immediately so this remains reliable in mobile PWAs, where
+    // React Native's multi-button Alert can fail to present or receive taps.
+    void changeSavedVlog(() => deletePersonalVlog(id));
   }
 
   const changeHour = useCallback((direction: -1 | 1) => {
@@ -135,7 +147,8 @@ export default function MyVlogsScreen() {
   }, [selectedDay, toastAnimation, toastOpacity]);
 
   const panResponder = useMemo(() => PanResponder.create({
-    onStartShouldSetPanResponder: event => !mutating && !editor && event.nativeEvent.touches.length === 1,
+    onStartShouldSetPanResponder: () => false,
+    onMoveShouldSetPanResponder: (_, gesture) => !mutating && !editor && Math.abs(gesture.dx) > 10 && Math.abs(gesture.dx) > Math.abs(gesture.dy) * 1.2,
     onPanResponderRelease: (event, gesture) => {
       const action = vlogGesture(gesture.dx, gesture.dy, event.nativeEvent.locationX, stageWidth);
       if (action?.kind === 'day') changeDay(action.direction);
@@ -150,10 +163,10 @@ export default function MyVlogsScreen() {
   const blankClock = clock.replace(/\s/g, '').toLowerCase();
 
   return (
-    <SafeAreaView style={[styles.screen,{backgroundColor:colors.background}]}>
+    <SafeAreaView style={styles.screen}>
       <View style={styles.topBar}>
         <Pressable disabled={mutating} style={styles.backButton} onPress={() => router.dismissTo('/home')} accessibilityRole="button" accessibilityLabel="Return Home">
-          <Ionicons name="arrow-back" size={27} color={colors.text} />
+          <Ionicons name="arrow-back" size={27} color="#262D42" />
         </Pressable>
         <Animated.View pointerEvents="none" style={[styles.dateToast, { opacity: toastOpacity }]}>
           <Text style={styles.dateToastText}>{toastLabel}</Text>
@@ -162,7 +175,6 @@ export default function MyVlogsScreen() {
 
       <View
         {...panResponder.panHandlers}
-        pointerEvents="box-only"
         style={styles.stage}
         onLayout={event => setStageWidth(event.nativeEvent.layout.width)}
         accessible
@@ -184,13 +196,23 @@ export default function MyVlogsScreen() {
           }
         }}
       >
-        <Text style={[styles.swipeHint,{color:colors.mutedText}]}>Swipe left or right to scroll between days</Text>
-        <View style={[styles.card,{backgroundColor:colors.surface}]}>
+        <View style={styles.card}>
           <View style={styles.profileRow}>
             <ProfileAvatar uri={profile.photoUri} size={42} />
-            <Text style={[styles.name,{color:colors.text}]} numberOfLines={1}>{profile.name}</Text>
+            <Text style={styles.name} numberOfLines={1}>{profile.name}</Text>
+            {post && <View style={styles.cardActions}>
+              <Pressable disabled={mutating} style={styles.iconAction} onPress={() => setEditor({ id: post.id, caption: post.caption })} hitSlop={8} accessibilityRole="button" accessibilityLabel="Edit vlog caption">
+                <Ionicons name="create-outline" size={21} color="#465FA5" />
+              </Pressable>
+              <Pressable disabled={mutating} style={styles.iconAction} onPress={confirmDelete} hitSlop={8} accessibilityRole="button" accessibilityLabel="Delete this vlog">
+                <Ionicons name="trash-outline" size={21} color="#B5414E" />
+              </Pressable>
+            </View>}
           </View>
-          <View style={[styles.videoFrame, !post && styles.emptyFrame, isCurrentBlank && styles.currentEmptyFrame]}>
+          <Pressable style={[styles.videoFrame, !post && styles.emptyFrame, isCurrentBlank && styles.currentEmptyFrame]} onPress={event => {
+            if (!post || editor) return;
+            changeHour(event.nativeEvent.locationX < stageWidth / 2 ? -1 : 1);
+          }} accessibilityRole="button" accessibilityLabel={post ? 'Vlog. Tap left or right to browse recorded hours.' : 'No vlog for this hour.'}>
             {post && isFocused && !editor && <VlogVideo key={post.id + post.uri} uri={post.uri} />}
             {isCurrentBlank && <Text style={styles.blankClock}>{blankClock}</Text>}
             {post && (
@@ -199,27 +221,12 @@ export default function MyVlogsScreen() {
                 {!!post.caption && <Text style={styles.caption}>{post.caption}</Text>}
               </View>
             )}
-          </View>
+          </Pressable>
         </View>
+        <TimelineScrollbar index={index} count={hours.length} />
       </View>
 
-      <View style={styles.footer}>
-        {post && (
-          <View style={styles.savedActions}>
-            <Pressable disabled={mutating} style={styles.actionButton} onPress={() => setEditor({ id: post.id, caption: post.caption })} accessibilityRole="button" accessibilityLabel="Edit vlog caption">
-              <Ionicons name="create-outline" size={22} color={colors.primary} />
-              <Text style={styles.actionText}>Edit caption</Text>
-            </Pressable>
-            <Pressable disabled={mutating} style={styles.actionButton} onPress={confirmDelete} accessibilityRole="button" accessibilityLabel="Delete this vlog">
-              <Ionicons name="trash-outline" size={22} color={colors.danger} />
-              <Text style={styles.deleteText}>Delete</Text>
-            </Pressable>
-          </View>
-        )}
-        <Pressable disabled={mutating} style={styles.cameraButton} onPress={() => router.push('/vlog')} accessibilityRole="button" accessibilityLabel="Record a 3-second vlog">
-          <Ionicons name="camera-outline" size={30} color={colors.primaryForeground} />
-        </Pressable>
-      </View>
+      <View style={styles.footer} />
 
       <Modal transparent animationType="fade" visible={editor !== null && isFocused} onRequestClose={() => { if (!mutating) setEditor(null); }}>
         <KeyboardAvoidingView style={styles.modalBackdrop} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
@@ -260,24 +267,25 @@ const styles = StyleSheet.create({
   backButton: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
   dateToast: { position: 'absolute', top: 8, alignSelf: 'center', paddingHorizontal: 20, paddingVertical: 10, borderRadius: 22, backgroundColor: '#262D42' },
   dateToastText: { color: '#FFFFFF', fontSize: 14, fontWeight: '600' },
-  stage: { flex: 1, paddingHorizontal: 18, paddingTop: 22 },
-  swipeHint: { textAlign: 'center', fontSize: 13, marginBottom: 14 },
-  counterRow: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', alignItems: 'center', gap: 4, minHeight: 12, marginBottom: 14 },
-  counterDot: { width: 7, height: 7, borderRadius: 4, backgroundColor: '#C6CAD5' },
-  activeCounterDot: { backgroundColor: '#465FA5', transform: [{ scale: 1.3 }] },
+  stage: { flex: 1, paddingHorizontal: 18, paddingTop: 22, paddingBottom: 14, justifyContent: 'space-between' },
+  scrollTrack: { position: 'relative', alignSelf: 'center', width: '72%', maxWidth: 280, height: 5, borderRadius: 3, backgroundColor: '#D9DDE7', overflow: 'hidden', marginTop: 14 },
+  scrollThumb: { position: 'absolute', top: 0, bottom: 0, borderRadius: 3, backgroundColor: '#465FA5' },
   card: { borderRadius: 22, backgroundColor: '#FFFFFF', paddingBottom: 12, overflow: 'hidden' },
   profileRow: { flexDirection: 'row', alignItems: 'center', gap: 12, padding: 16 },
+  cardActions: { flexDirection: 'row', alignItems: 'center', gap: 8, marginLeft: 'auto' },
+  iconAction: { width: 38, height: 38, borderRadius: 19, alignItems: 'center', justifyContent: 'center', backgroundColor: '#EEF1FA' },
   name: { flex: 1, color: '#262D42', fontSize: 16, fontWeight: '600' },
   videoFrame: { aspectRatio: 16 / 9, marginHorizontal: 12, borderRadius: 14, overflow: 'hidden', backgroundColor: '#151825' },
   emptyFrame: { backgroundColor: '#EFF0F4' },
   currentEmptyFrame: { backgroundColor: '#CDD0D8', alignItems: 'center', justifyContent: 'center' },
   blankClock: { fontSize: 24, color: 'rgba(38,45,66,0.36)', fontWeight: '500' },
   video: { width: '100%', height: '100%' },
+  videoWrap: StyleSheet.absoluteFill,
+  replayOverlay: { position: 'absolute', right: 12, bottom: 12, width: 42, height: 42, borderRadius: 21, backgroundColor: 'rgba(38,45,66,0.78)', alignItems: 'center', justifyContent: 'center' },
   annotations: { position: 'absolute', top: 0, bottom: 0, left: 0, right: 0, alignItems: 'center', justifyContent: 'center', gap: 6 },
   clock: { color: '#FFFFFF', fontSize: 19, fontWeight: 'bold', textShadowColor: '#000000', textShadowRadius: 7 },
   caption: { color: '#FFFFFF', fontSize: 14, textAlign: 'center', paddingHorizontal: 20, textShadowColor: '#000000', textShadowRadius: 7 },
   footer: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12, paddingHorizontal: 20, paddingTop: 12, paddingBottom: 14 },
-  savedActions: { flex: 1, alignItems: 'flex-start', gap: 4 },
   actionButton: { minHeight: 44, paddingHorizontal: 10, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 7 },
   actionText: { fontSize: 14, fontWeight: '600', color: '#465FA5' },
   deleteText: { fontSize: 14, color: '#B5414E' },
@@ -287,5 +295,4 @@ const styles = StyleSheet.create({
   captionInput: { minHeight: 48, borderWidth: 1, borderColor: '#CDD0D8', borderRadius: 10, padding: 12, fontSize: 16, color: '#262D42', backgroundColor: '#FFFFFF' },
   characterCount: { textAlign: 'right', color: '#777D8C', fontSize: 12, marginTop: 6 },
   editorActions: { flexDirection: 'row', justifyContent: 'flex-end', gap: 16, marginTop: 10 },
-  cameraButton: { marginLeft: 'auto', width: 62, height: 62, borderRadius: 22, alignItems: 'center', justifyContent: 'center', backgroundColor: '#465FA5' },
 });

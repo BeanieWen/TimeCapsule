@@ -23,7 +23,8 @@ export default function RootLayout() {
   }, []);
 
   return (
-    <AppThemeProvider><Stack>
+    <AppThemeProvider>
+      <Stack>
       <Stack.Screen
         name="index"
         options={{ headerShown: false }}
@@ -71,6 +72,7 @@ export default function RootLayout() {
 
       <Stack.Screen name="group-vlogs" options={{ headerShown: false, gestureEnabled: false }} />
 
-    </Stack></AppThemeProvider>
+      </Stack>
+    </AppThemeProvider>
   );
 }
