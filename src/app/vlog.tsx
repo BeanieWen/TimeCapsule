@@ -63,6 +63,7 @@ export default function VlogScreen() {
   const requested = useRef(false);
   const recordingRef = useRef(false);
   const fillAnimationRef = useRef<Animated.CompositeAnimation | null>(null);
+  const fillResolveRef = useRef<((finished: boolean) => void) | null>(null);
   const [progress] = useState(() => new Animated.Value(0));
   const countdownRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const [cameraPermission, requestCameraPermission] = useCameraPermissions();
@@ -133,6 +134,7 @@ export default function VlogScreen() {
       // runs in parallel, and we navigate only after BOTH are finished.
       const recordingPromise = cameraRef.current.recordAsync({ maxDuration: 60 });
       const fillPromise = new Promise<boolean>((resolve) => {
+        fillResolveRef.current = resolve;
         const animation = Animated.timing(progress, {
           toValue: 1,
           duration: 60000,
@@ -140,7 +142,10 @@ export default function VlogScreen() {
           useNativeDriver: false, // Width animations require the JS driver.
         });
         fillAnimationRef.current = animation;
-        animation.start(({ finished }) => resolve(finished));
+        animation.start(({ finished }) => {
+          fillResolveRef.current = null;
+          resolve(finished);
+        });
       });
 
       const [video, fillCompleted] = await Promise.all([recordingPromise, fillPromise]);
@@ -184,6 +189,15 @@ export default function VlogScreen() {
         setCountdown(remaining);
       }
     }, 1000);
+  }
+
+  function stopCapture() {
+    if (!recording || !cameraRef.current) return;
+    cameraRef.current.stopRecording();
+    fillAnimationRef.current?.stop();
+    fillAnimationRef.current = null;
+    fillResolveRef.current?.(true);
+    fillResolveRef.current = null;
   }
 
   async function takeSnapshot() {
@@ -325,9 +339,9 @@ export default function VlogScreen() {
                   <Ionicons name="camera-outline" size={27} color={snapshotBusy ? '#777777' : 'white'} />
                 </Pressable>
                 <RecordButton
-                  onPress={startCapture}
-                  disabled={!ready || busy}
-                  accessibilityLabel="Record vlog up to 60 seconds"
+                  onPress={recording ? stopCapture : startCapture}
+                  disabled={!ready || countdown !== null || snapshotBusy}
+                  accessibilityLabel={recording ? 'Stop recording' : 'Record vlog up to 60 seconds'}
                   size={78}
                 />
                 <Pressable

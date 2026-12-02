@@ -1,6 +1,7 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { File } from 'expo-file-system';
 import { fetch } from 'expo/fetch';
+import { Platform } from 'react-native';
 import { DEMO_PROFILE_KEY } from '@/constants/storage';
 import type { DemoGroup, DemoProfile, GroupFeed } from '@/types/demo';
 import type { SavedVlog } from '@/types/vlog';
@@ -60,7 +61,13 @@ export async function listLibraryMedia(): Promise<LibraryMedia[]> {
 
 export async function uploadLibraryMedia(uri: string, kind: 'photo' | 'video', capturedAt = new Date().toISOString(), caption = ''): Promise<LibraryMedia> {
   const form = new FormData();
-  form.append('file', new File(uri));
+  if (Platform.OS === 'web') {
+    const response = await globalThis.fetch(uri);
+    const blob = await response.blob();
+    form.append('file', blob, `library-${Date.now()}.${kind === 'photo' ? 'jpg' : 'mp4'}`);
+  } else {
+    form.append('file', new File(uri));
+  }
   form.append('kind', kind);
   form.append('capturedAt', capturedAt);
   form.append('caption', caption);
@@ -93,7 +100,12 @@ export async function getGroupFeed(id: string): Promise<GroupFeed> {
 }
 export async function uploadSharedVlog(post: SavedVlog, groupIds: string[], userId: string): Promise<SavedVlog> {
   const form = new FormData();
-  form.append('file', new File(post.uri));
+  if (Platform.OS === 'web') {
+    const response = await globalThis.fetch(post.uri);
+    form.append('file', await response.blob(), `vlog-${post.id}.mp4`);
+  } else {
+    form.append('file', new File(post.uri));
+  }
   form.append('id', post.id);
   form.append('capturedAt', post.capturedAt);
   form.append('hourKey', new Date(hourStart(Date.parse(post.capturedAt))).toISOString());

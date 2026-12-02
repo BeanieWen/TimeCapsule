@@ -1,5 +1,6 @@
 import { File, Paths } from 'expo-file-system';
 import { fetch } from 'expo/fetch';
+import { Platform } from 'react-native';
 
 export function deleteTemporaryVideo(uri: string) {
   try {
@@ -30,7 +31,12 @@ export async function rotateVideo(uri: string, signal: AbortSignal): Promise<str
 
   try {
     const form = new FormData();
-    form.append('file', new File(uri));
+    if (Platform.OS === 'web') {
+      const source = await globalThis.fetch(uri);
+      form.append('file', await source.blob(), `recording-${Date.now()}.mp4`);
+    } else {
+      form.append('file', new File(uri));
+    }
     const response = await fetch(`${baseUrl}/rotate`, {
       method: 'POST', body: form, signal: controller.signal,
     });
