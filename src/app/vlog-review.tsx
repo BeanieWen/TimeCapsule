@@ -40,11 +40,12 @@ function RecordedVideo({ uri }: { uri: string }) {
 }
 
 export default function VlogReviewScreen() {
-  const { uri, capturedAt, groupId, showCancelChoice } = useLocalSearchParams<{uri?: string; capturedAt?: string; groupId?: string; showCancelChoice?: string}>();
+  const { uri, capturedAt, groupId, replaceGroupId, showCancelChoice } = useLocalSearchParams<{uri?: string; capturedAt?: string; groupId?: string; replaceGroupId?: string; showCancelChoice?: string}>();
   const requestedGroupId = typeof groupId === 'string' ? groupId : undefined;
   const profile = useLocalProfile();
   const { groups, error: groupError, refresh: refreshGroups, loaded: groupsLoaded } = useDemoGroups();
-  const [selectedGroups, setSelectedGroups] = useState<string[]>(() => requestedGroupId ? [requestedGroupId] : []);
+  const [selectedGroups, setSelectedGroups] = useState<string[]>([]);
+  const [myVlogSelected, setMyVlogSelected] = useState(false);
   // Expo Router may reuse this screen when another recording is opened. The
   // ID must therefore be derived from the current clip, not created once for
   // the lifetime of the mounted screen. A stable hash also keeps render pure.
@@ -71,7 +72,7 @@ export default function VlogReviewScreen() {
   // Adding to My vlog must remain available even if the optional groups
   // request is slow or failed. A group recording keeps its requested group ID
   // in checkedGroupIds, and the backend validates membership during upload.
-  const canSave = Boolean(processedUri && capturedAt && !saving);
+  const canSave = Boolean(processedUri && capturedAt && !saving && (myVlogSelected || checkedGroupIds.length > 0));
 
   useEffect(() => {
     if (!uri) return;
@@ -108,9 +109,9 @@ export default function VlogReviewScreen() {
           capturedAt,
           caption: caption.trim(),
         };
-      }, checkedGroupIds, clipId);
+      }, checkedGroupIds, myVlogSelected, replaceGroupId && checkedGroupIds.includes(replaceGroupId) ? [replaceGroupId] : []);
       if (!result.saved) {
-        Alert.alert("Vlog taken for this hour, Let's wait a bit~", undefined, [
+        Alert.alert('This clip was already uploaded', undefined, [
           { text: 'Close', onPress: () => router.dismissTo('/home') },
         ], { cancelable: false });
         return;
@@ -182,15 +183,15 @@ export default function VlogReviewScreen() {
             </View>
           )}
           <Text style={styles.sectionTitle}>Send to:</Text>
-          <View style={styles.destinationRow}>
+          <Pressable disabled={saving} style={[styles.destinationRow, !myVlogSelected && styles.unselected]} onPress={() => setMyVlogSelected(value => !value)} accessibilityRole="checkbox" accessibilityState={{ checked: myVlogSelected }}>
             <ProfileAvatar uri={profile.photoUri} size={40} />
             <View style={styles.destinationText}>
               <Text style={styles.destinationTitle}>My vlog</Text>
               <Text style={styles.destinationName}>{profile.name}</Text>
             </View>
-            <Ionicons name="checkmark-circle" size={24} color="#465FA5" />
-          </View>
-          <Text style={styles.note}>Saved to My vlog. Select any groups to share this clip with.</Text>
+            <Ionicons name={myVlogSelected ? 'checkmark-circle' : 'ellipse-outline'} size={24} color="#465FA5" />
+          </Pressable>
+          <Text style={styles.note}>Select My vlog and/or any groups. Choose at least one destination.</Text>
           {groupsLoaded && selectedGroups.length > availableGroups.length && <Text style={styles.note}>A previously selected group is no longer available. Your clip will be added to My vlog and the remaining selected groups.</Text>}
           {groups.map(group => (
             <Pressable key={group.id} disabled={saving} style={[styles.destinationRow, styles.groupDestination, !selectedGroups.includes(group.id) && styles.unselected]} onPress={() => setSelectedGroups(current => current.includes(group.id) ? current.filter(id => id !== group.id) : [...current, group.id])} accessibilityRole="checkbox" accessibilityState={{ checked: selectedGroups.includes(group.id) }} accessibilityLabel={`Share with ${group.name}`}>

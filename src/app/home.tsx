@@ -18,6 +18,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import HomeUpcomingEvents from '@/components/HomeUpcomingEvents';
 import HomeGroups from '@/components/HomeGroups';
 import { listLibraryMedia, type LibraryMedia } from '@/services/demo-api';
+import { loadSavedVlogs } from '@/storage/vlogs';
 import { useAppTheme } from '@/theme/AppTheme';
 
 function HomeMediaPreview({ item }: { item: LibraryMedia | null }) {
@@ -34,11 +35,13 @@ export default function HomeScreen() {
   const styles = createStyles(colors);
   const [groupActions, setGroupActions] = useState(false);
   const [latestMedia, setLatestMedia] = useState<LibraryMedia | null>(null);
+  const [latestVlog, setLatestVlog] = useState<LibraryMedia | null>(null);
   const refreshLatestMedia = useCallback(() => {
     void listLibraryMedia().then(items => setLatestMedia(items[0] ?? null)).catch(() => setLatestMedia(null));
   }, []);
   useFocusEffect(useCallback(() => {
     refreshLatestMedia();
+    void loadSavedVlogs().then(items => setLatestVlog(items[0] ? { id: items[0].id, kind: 'video', caption: items[0].caption, capturedAt: items[0].capturedAt, uri: items[0].uri } : null)).catch(() => setLatestVlog(null));
   }, [refreshLatestMedia]));
   return (
     <SafeAreaView style={styles.container}>
@@ -63,6 +66,12 @@ export default function HomeScreen() {
 
         {/* COMING UP */}
         <HomeUpcomingEvents />
+
+        <Pressable style={styles.mediaCard} accessibilityRole="button" accessibilityLabel="Open My Vlogs" onPress={() => router.push('/my-vlogs')}>
+          <HomeMediaPreview item={latestVlog} />
+          <View style={styles.mediaCardText}><Text style={styles.mediaTitle}>My Vlogs</Text><Text style={styles.mediaSubtitle}>{latestVlog ? 'Latest personal vlog' : 'No personal vlogs yet'}</Text></View>
+          <Ionicons name="chevron-forward" size={21} color={colors.mutedText} />
+        </Pressable>
 
         <Pressable
           style={styles.mediaCard}

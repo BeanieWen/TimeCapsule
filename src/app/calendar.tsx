@@ -1,7 +1,7 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useFocusEffect } from 'expo-router';
 import { useCallback, useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, Alert, FlatList, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Alert, FlatList, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import CalendarEventEditor from '@/components/CalendarEventEditor';
 import MonthCalendar from '@/components/MonthCalendar';
@@ -19,6 +19,7 @@ export default function CalendarScreen() {
   const [month, setMonth] = useState(() => calendarMonth(Date.now()));
   const [selectedDay, setSelectedDay] = useState(() => calendarDay(Date.now()));
   const [editing, setEditing] = useState<CalendarEvent | 'new' | null>(null);
+  const [selectedEvent, setSelectedEvent] = useState<CalendarEvent | null>(null);
   const [deleting, setDeleting] = useState(false);
   const deletingRef = useRef(false);
   const [loading, setLoading] = useState(true);
@@ -49,8 +50,7 @@ export default function CalendarScreen() {
   function showEvent(event: CalendarEvent) {
     if (deleting) return;
     if (Platform.OS === 'web') {
-      const details = `${calendarEventRange(event)}${event.location ? `\n${event.location}` : ''}${event.note ? `\n\nNote\n${event.note}` : ''}`;
-      if (globalThis.confirm(`Delete “${event.title}”?\n\n${details}`)) void removeEvent(event.id);
+      setSelectedEvent(event);
       return;
     }
     Alert.alert(event.title, `${calendarEventRange(event)}${event.location ? `\n${event.location}` : ''}${event.note ? `\n\nNote\n${event.note}` : ''}`, [
@@ -122,6 +122,15 @@ export default function CalendarScreen() {
         setEvents(saved);
         selectDay(calendarDay(Date.parse(event.startAt)));
       }} />}
+      {selectedEvent && <Modal transparent visible animationType="fade" onRequestClose={() => setSelectedEvent(null)}>
+        <View style={styles.modalOverlay}><View style={styles.modalCard}>
+          <Text style={styles.modalTitle}>{selectedEvent.title}</Text>
+          <Text style={styles.modalDetails}>{calendarEventRange(selectedEvent)}{selectedEvent.location ? `\n${selectedEvent.location}` : ''}{selectedEvent.note ? `\n\n${selectedEvent.note}` : ''}</Text>
+          <Pressable style={styles.modalButton} onPress={() => { setEditing(selectedEvent); setSelectedEvent(null); }}><Text style={styles.modalButtonText}>Edit event</Text></Pressable>
+          <Pressable style={styles.modalDelete} onPress={() => { const event = selectedEvent; setSelectedEvent(null); void removeEvent(event.id); }}><Text style={styles.modalDeleteText}>Delete event</Text></Pressable>
+          <Pressable style={styles.modalCancel} onPress={() => setSelectedEvent(null)}><Text style={styles.link}>Cancel</Text></Pressable>
+        </View></View>
+      </Modal>}
     </SafeAreaView>
   );
 }
@@ -139,4 +148,5 @@ function createStyles(colors: ReturnType<typeof useAppTheme>['colors']) { return
   navButton: { minWidth: 38, minHeight: 44, paddingHorizontal: 5, alignItems: 'center', justifyContent: 'center' },
   link: { fontSize: 13, fontWeight: '600', color: colors.primary }, footer: { paddingHorizontal: 20, paddingVertical: 12, alignItems: 'flex-end' },
   addButton: { width: 58, height: 58, borderRadius: 22, backgroundColor: colors.primary, alignItems: 'center', justifyContent: 'center' }, disabled: { opacity: 0.4 },
+  modalOverlay: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 24, backgroundColor: 'rgba(0,0,0,0.42)' }, modalCard: { width: '100%', maxWidth: 420, padding: 22, borderRadius: 22, backgroundColor: colors.surface, gap: 12 }, modalTitle: { color: colors.text, fontSize: 21, fontWeight: '700' }, modalDetails: { color: colors.mutedText, lineHeight: 21, marginBottom: 6 }, modalButton: { padding: 14, borderRadius: 12, alignItems: 'center', backgroundColor: colors.primary }, modalButtonText: { color: colors.primaryForeground, fontWeight: '700' }, modalDelete: { padding: 14, borderRadius: 12, alignItems: 'center', backgroundColor: '#FBEAEC' }, modalDeleteText: { color: colors.danger, fontWeight: '700' }, modalCancel: { alignItems: 'center', padding: 10 },
 }); }

@@ -176,6 +176,12 @@ export default function ProfileScreen() {
       Alert.alert('Invalid Birthday', 'Enter a valid date.');
       return;
     }
+    const today = new Date();
+    today.setHours(0, 0, 0, 0);
+    if (date > today) {
+      Alert.alert('Invalid Birthday', 'Birthday cannot be in the future.');
+      return;
+    }
     const saved = await updateProfile({ birthday: draftBirthday.trim() });
     if (saved) setEditor(null);
   }

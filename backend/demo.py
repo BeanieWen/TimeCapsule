@@ -85,12 +85,17 @@ class DemoStore:
                 CREATE TABLE IF NOT EXISTS vlogs (
                     id TEXT PRIMARY KEY, user_id TEXT NOT NULL REFERENCES profiles(id),
                     captured_at TEXT NOT NULL, hour_key TEXT NOT NULL, caption TEXT NOT NULL,
-                    file TEXT NOT NULL, UNIQUE(user_id, hour_key)
+                    file TEXT NOT NULL, personal INTEGER NOT NULL DEFAULT 1
                 );
                 CREATE TABLE IF NOT EXISTS group_vlogs (
                     group_id TEXT NOT NULL REFERENCES groups(id) ON DELETE CASCADE,
                     vlog_id TEXT NOT NULL REFERENCES vlogs(id) ON DELETE CASCADE,
                     PRIMARY KEY(group_id, vlog_id)
+                );
+                CREATE TABLE IF NOT EXISTS group_media (
+                    group_id TEXT NOT NULL REFERENCES groups(id) ON DELETE CASCADE,
+                    media_id TEXT NOT NULL REFERENCES library_media(id) ON DELETE CASCADE,
+                    PRIMARY KEY(group_id, media_id)
                 );
                 CREATE TABLE IF NOT EXISTS group_invites (
                     group_id TEXT NOT NULL REFERENCES groups(id) ON DELETE CASCADE,
@@ -111,6 +116,44 @@ class DemoStore:
                     PRIMARY KEY(group_id, id)
                 );
             """)
+        self._migrate_multiple_vlogs_per_hour()
+
+    def _migrate_multiple_vlogs_per_hour(self):
+        """Remove the old per-user/per-hour uniqueness constraint in place."""
+        db = sqlite3.connect(self.database)
+        try:
+            schema = db.execute("SELECT sql FROM sqlite_master WHERE type='table' AND name='vlogs'").fetchone()
+            schema_sql = schema[0].replace(" ", "") if schema else ""
+            columns = {row[1] for row in db.execute("PRAGMA table_info(vlogs)").fetchall()}
+            if "UNIQUE(user_id,hour_key)" not in schema_sql and "personal" in columns:
+                return
+            db.execute("PRAGMA foreign_keys=OFF")
+            db.execute("BEGIN")
+            db.execute("ALTER TABLE group_vlogs RENAME TO group_vlogs_legacy")
+            db.execute("ALTER TABLE vlogs RENAME TO vlogs_legacy")
+            db.execute("""CREATE TABLE vlogs (
+                id TEXT PRIMARY KEY, user_id TEXT NOT NULL REFERENCES profiles(id),
+                captured_at TEXT NOT NULL, hour_key TEXT NOT NULL, caption TEXT NOT NULL,
+                file TEXT NOT NULL, personal INTEGER NOT NULL DEFAULT 1
+            )""")
+            legacy_columns = {row[1] for row in db.execute("PRAGMA table_info(vlogs_legacy)").fetchall()}
+            personal_expression = "personal" if "personal" in legacy_columns else "1"
+            db.execute(f"INSERT INTO vlogs (id,user_id,captured_at,hour_key,caption,file,personal) SELECT id,user_id,captured_at,hour_key,caption,file,{personal_expression} FROM vlogs_legacy")
+            db.execute("""CREATE TABLE group_vlogs (
+                group_id TEXT NOT NULL REFERENCES groups(id) ON DELETE CASCADE,
+                vlog_id TEXT NOT NULL REFERENCES vlogs(id) ON DELETE CASCADE,
+                PRIMARY KEY(group_id, vlog_id)
+            )""")
+            db.execute("INSERT INTO group_vlogs (group_id,vlog_id) SELECT group_id,vlog_id FROM group_vlogs_legacy")
+            db.execute("DROP TABLE group_vlogs_legacy")
+            db.execute("DROP TABLE vlogs_legacy")
+            db.commit()
+        except Exception:
+            db.rollback()
+            raise
+        finally:
+            db.execute("PRAGMA foreign_keys=ON")
+            db.close()
 
     @contextmanager
     def connect(self):
@@ -161,7 +204,7 @@ def create_demo_router(root: Path, validate_video: Callable[[Path], None]) -> AP
     @router.post("/profiles", status_code=201)
     def create_profile(body: ProfileInput):
         name, email = body.name.strip(), body.email.strip().lower()
-        if not name or "@" not in email:
+        if not name or not re.fullmatch(r"[^\s@]+@[^\s@]+\.[^\s@]+", email):
             raise HTTPException(422, "Enter a name and a valid demo email.")
         user_id = str(uuid.uuid4())
         with store.connect() as db:
@@ -183,7 +226,7 @@ def create_demo_router(root: Path, validate_video: Callable[[Path], None]) -> AP
     def update_profile(body: ProfileInput, x_demo_user: str = Header()):
         with store.connect() as db:
             store.user(db, x_demo_user)
-            if not body.name.strip() or "@" not in body.email:
+            if not body.name.strip() or not re.fullmatch(r"[^\s@]+@[^\s@]+\.[^\s@]+", body.email.strip()):
                 raise HTTPException(422, "Enter a name and valid demo email.")
             try:
                 db.execute("UPDATE profiles SET name=?,email=?,birthday=? WHERE id=?", (body.name.strip(), body.email.strip().lower(), body.birthday, x_demo_user))
@@ -420,17 +463,18 @@ def create_demo_router(root: Path, validate_video: Callable[[Path], None]) -> AP
         with store.connect() as db:
             store.member(db, group_id, x_demo_user)
             posts = db.execute("SELECT v.*,p.name AS author FROM vlogs v JOIN group_vlogs gv ON gv.vlog_id=v.id JOIN profiles p ON p.id=v.user_id JOIN members m ON m.group_id=gv.group_id AND m.user_id=v.user_id WHERE gv.group_id=? ORDER BY v.captured_at", (group_id,)).fetchall()
-            return {"group": store.group(db, group_id), "posts": [store.vlog(row, x_demo_user) for row in posts]}
+            media = db.execute("SELECT lm.*, lm.user_id AS owner_id FROM library_media lm JOIN group_media gm ON gm.media_id=lm.id WHERE gm.group_id=? ORDER BY lm.captured_at DESC", (group_id,)).fetchall()
+            return {"group": store.group(db, group_id), "posts": [store.vlog(row, x_demo_user) for row in posts], "media": [{"id": row["id"], "kind": row["kind"], "caption": row["caption"], "capturedAt": row["captured_at"], "ownerId": row["owner_id"], "uri": f'/demo/library/{row["id"]}/file?userId={x_demo_user}'} for row in media]}
 
     @router.get("/vlogs")
     def personal_vlogs(x_demo_user: str = Header()):
         with store.connect() as db:
             user = store.user(db, x_demo_user)
-            posts = db.execute("SELECT v.*,? AS author FROM vlogs v WHERE user_id=? ORDER BY captured_at DESC", (user["name"], x_demo_user)).fetchall()
+            posts = db.execute("SELECT v.*,? AS author FROM vlogs v WHERE user_id=? AND personal=1 ORDER BY captured_at DESC", (user["name"], x_demo_user)).fetchall()
             return [store.vlog(row, x_demo_user) for row in posts]
 
     @router.post("/vlogs", status_code=201)
-    def upload_vlog(file: UploadFile, id: str = Form(), capturedAt: str = Form(), hourKey: str = Form(), utcOffsetMinutes: int = Form(default=0), caption: str = Form(default=""), groupIds: str = Form(default="[]"), x_demo_user: str = Header()):
+    def upload_vlog(file: UploadFile, id: str = Form(), capturedAt: str = Form(), hourKey: str = Form(), utcOffsetMinutes: int = Form(default=0), caption: str = Form(default=""), groupIds: str = Form(default="[]"), replaceGroupIds: str = Form(default="[]"), saveToPersonal: bool = Form(default=True), x_demo_user: str = Header()):
         try:
             captured = datetime.fromisoformat(capturedAt.replace("Z", "+00:00"))
             hour = datetime.fromisoformat(hourKey.replace("Z", "+00:00"))
@@ -439,9 +483,10 @@ def create_demo_router(root: Path, validate_video: Callable[[Path], None]) -> AP
             captured = captured.astimezone(timezone.utc)
             hour = hour.astimezone(timezone.utc)
             groups = json.loads(groupIds)
-            if not isinstance(groups, list) or len(groups) > 100 or any(not isinstance(g, str) for g in groups):
+            replace_groups = json.loads(replaceGroupIds)
+            if not isinstance(groups, list) or not isinstance(replace_groups, list) or len(groups) > 100 or any(not isinstance(g, str) for g in groups + replace_groups):
                 raise ValueError()
-            if len(caption) > 70 or not 0 <= (captured - hour).total_seconds() < 3600 or hour.second or hour.microsecond or captured.timestamp() > time.time() + 60:
+            if (not saveToPersonal and not groups) or len(caption) > 70 or not 0 <= (captured - hour).total_seconds() < 3600 or hour.second or hour.microsecond or captured.timestamp() > time.time() + 60:
                 raise ValueError()
             local_time = captured.timestamp() - utcOffsetMinutes * 60
             expected_hour = (local_time // 3600) * 3600 + utcOffsetMinutes * 60
@@ -468,14 +513,15 @@ def create_demo_router(root: Path, validate_video: Callable[[Path], None]) -> AP
                 user = store.user(db, x_demo_user)
                 for group_id in set(groups):
                     store.member(db, group_id, x_demo_user)
+                for group_id in set(replace_groups):
+                    store.member(db, group_id, x_demo_user)
                 previous = db.execute("SELECT * FROM vlogs WHERE id=?", (id,)).fetchone()
                 if previous and (previous["user_id"] != x_demo_user or previous["captured_at"] != captured.isoformat()):
                     raise HTTPException(409, "That vlog ID is already in use.")
                 if not previous:
-                    try:
-                        db.execute("INSERT INTO vlogs VALUES(?,?,?,?,?,?)", (id, x_demo_user, captured.isoformat(), hour.isoformat(), caption.strip(), target.name))
-                    except sqlite3.IntegrityError:
-                        raise HTTPException(409, "Vlog taken for this hour, Let's wait a bit~")
+                    db.execute("INSERT INTO vlogs VALUES(?,?,?,?,?,?,?)", (id, x_demo_user, captured.isoformat(), hour.isoformat(), caption.strip(), target.name, int(saveToPersonal)))
+                for group_id in set(replace_groups):
+                    db.execute("DELETE FROM group_vlogs WHERE group_id=? AND vlog_id IN (SELECT id FROM vlogs WHERE user_id=?)", (group_id, x_demo_user))
                 for group_id in set(groups):
                     db.execute("INSERT OR IGNORE INTO group_vlogs VALUES(?,?)", (group_id, id))
                 row = db.execute("SELECT v.*,? AS author FROM vlogs v WHERE id=?", (user["name"], id)).fetchone()
@@ -506,6 +552,18 @@ def create_demo_router(root: Path, validate_video: Callable[[Path], None]) -> AP
         (store.media / row["file"]).unlink(missing_ok=True)
         return {"ok": True}
 
+    @router.delete("/groups/{group_id}/vlogs/{vlog_id}")
+    def remove_vlog_from_group(group_id: str, vlog_id: str, x_demo_user: str = Header()):
+        with store.connect() as db:
+            store.member(db, group_id, x_demo_user)
+            row = db.execute("SELECT id FROM vlogs WHERE id=? AND user_id=?", (vlog_id, x_demo_user)).fetchone()
+            if row is None:
+                raise HTTPException(404, "Your vlog is no longer available.")
+            result = db.execute("DELETE FROM group_vlogs WHERE group_id=? AND vlog_id=?", (group_id, vlog_id))
+            if result.rowcount == 0:
+                raise HTTPException(404, "This vlog is not shared with the group.")
+        return {"ok": True}
+
     @router.get("/vlogs/{vlog_id}/video")
     def video(vlog_id: str, userId: str):
         with store.connect() as db:
@@ -524,6 +582,26 @@ def create_demo_router(root: Path, validate_video: Callable[[Path], None]) -> AP
             media = [{"id": row["id"], "kind": row["kind"], "caption": row["caption"], "capturedAt": row["captured_at"], "uri": f'/demo/library/{row["id"]}/file?userId={x_demo_user}'} for row in rows]
             media.extend({"id": row["id"], "kind": "video", "caption": row["caption"], "capturedAt": row["captured_at"], "uri": f'/demo/vlogs/{row["id"]}/video?userId={x_demo_user}'} for row in vlogs)
             return sorted(media, key=lambda item: item["capturedAt"], reverse=True)
+
+    @router.post("/groups/{group_id}/media/{media_id}", status_code=201)
+    def share_library_media(group_id: str, media_id: str, x_demo_user: str = Header()):
+        with store.connect() as db:
+            store.member(db, group_id, x_demo_user)
+            media = db.execute("SELECT id FROM library_media WHERE id=? AND user_id=?", (media_id, x_demo_user)).fetchone()
+            if media is None:
+                raise HTTPException(404, "This media is not available to your profile.")
+            db.execute("INSERT OR IGNORE INTO group_media(group_id,media_id) VALUES(?,?)", (group_id, media_id))
+        return {"ok": True}
+
+    @router.delete("/groups/{group_id}/media/{media_id}")
+    def remove_library_media_from_group(group_id: str, media_id: str, x_demo_user: str = Header()):
+        with store.connect() as db:
+            store.member(db, group_id, x_demo_user)
+            media = db.execute("SELECT id FROM library_media WHERE id=? AND user_id=?", (media_id, x_demo_user)).fetchone()
+            if media is None:
+                raise HTTPException(404, "This media is not available to your profile.")
+            db.execute("DELETE FROM group_media WHERE group_id=? AND media_id=?", (group_id, media_id))
+        return {"ok": True}
 
     @router.post("/library", status_code=201)
     def upload_library_media(file: UploadFile, kind: str = Form(), caption: str = Form(default=""), capturedAt: str = Form(default=""), x_demo_user: str = Header()):
@@ -566,7 +644,7 @@ def create_demo_router(root: Path, validate_video: Callable[[Path], None]) -> AP
     @router.get("/library/{media_id}/file")
     def library_file(media_id: str, userId: str):
         with store.connect() as db:
-            row = db.execute("SELECT * FROM library_media WHERE id=? AND user_id=?", (media_id, userId)).fetchone()
+            row = db.execute("SELECT lm.* FROM library_media lm WHERE lm.id=? AND (lm.user_id=? OR EXISTS (SELECT 1 FROM group_media gm JOIN members m ON m.group_id=gm.group_id WHERE gm.media_id=lm.id AND m.user_id=?))", (media_id, userId, userId)).fetchone()
             if row is None:
                 raise HTTPException(404, "This media is no longer available.")
         return FileResponse(store.media / row["file"], media_type=row["content_type"], headers={"Cache-Control": "no-store"})

@@ -111,7 +111,16 @@ export async function updateGroup(id: string, changes: { name?: string; locked?:
 }
 export async function getGroupFeed(id: string): Promise<GroupFeed> {
   const feed = await demoRequest<GroupFeed>(`/groups/${id}/vlogs`);
-  return { group: normalizeGroup(feed.group), posts: feed.posts.map(normalizeVlog) };
+  return { group: normalizeGroup(feed.group), posts: feed.posts.map(normalizeVlog), media: (feed.media ?? []).map(normalizeLibraryMedia) };
+}
+export async function shareLibraryMediaWithGroup(groupId: string, mediaId: string): Promise<void> {
+  await demoRequest(`/groups/${encodeURIComponent(groupId)}/media/${encodeURIComponent(mediaId)}`, { method: 'POST' });
+}
+export async function removeLibraryMediaFromGroup(groupId: string, mediaId: string): Promise<void> {
+  await demoRequest(`/groups/${encodeURIComponent(groupId)}/media/${encodeURIComponent(mediaId)}`, { method: 'DELETE' });
+}
+export async function removeVlogFromGroup(groupId: string, vlogId: string): Promise<void> {
+  await demoRequest(`/groups/${encodeURIComponent(groupId)}/vlogs/${encodeURIComponent(vlogId)}`, { method: 'DELETE' });
 }
 export async function getGroupCalendar(id: string): Promise<CalendarEvent[]> {
   return demoRequest<CalendarEvent[]>(`/groups/${id}/calendar`);
@@ -125,7 +134,7 @@ export async function updateGroupCalendarEvent(groupId: string, event: CalendarE
 export async function deleteGroupCalendarEvent(groupId: string, id: string): Promise<void> {
   await demoRequest(`/groups/${groupId}/calendar/${encodeURIComponent(id)}`, { method: 'DELETE' });
 }
-export async function uploadSharedVlog(post: SavedVlog, groupIds: string[], userId: string): Promise<SavedVlog> {
+export async function uploadSharedVlog(post: SavedVlog, groupIds: string[], userId: string, saveToPersonal = true, replaceGroupIds: string[] = []): Promise<SavedVlog> {
   const form = new FormData();
   if (Platform.OS === 'web') {
     const response = await globalThis.fetch(post.uri);
@@ -140,5 +149,7 @@ export async function uploadSharedVlog(post: SavedVlog, groupIds: string[], user
   form.append('utcOffsetMinutes', String(new Date(post.capturedAt).getTimezoneOffset()));
   form.append('caption', post.caption);
   form.append('groupIds', JSON.stringify(groupIds));
+  form.append('saveToPersonal', String(saveToPersonal));
+  form.append('replaceGroupIds', JSON.stringify(replaceGroupIds));
   return normalizeVlog(await demoRequest<SavedVlog>('/vlogs', { method: 'POST', body: form, userId }));
 }
