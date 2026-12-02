@@ -63,7 +63,6 @@ export default function VlogScreen() {
   const requested = useRef(false);
   const recordingRef = useRef(false);
   const fillAnimationRef = useRef<Animated.CompositeAnimation | null>(null);
-  const fillResolveRef = useRef<((finished: boolean) => void) | null>(null);
   const [progress] = useState(() => new Animated.Value(0));
   const countdownRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const [cameraPermission, requestCameraPermission] = useCameraPermissions();
@@ -130,26 +129,20 @@ export default function VlogScreen() {
     progress.setValue(0);
 
     try {
-      // The native camera creates the file. The visual 60-second fill
-      // runs in parallel, and we navigate only after BOTH are finished.
+      // The camera result controls navigation. The 60-second fill is only a
+      // visual indicator and must never prevent a manually stopped recording
+      // from opening the review screen.
       const recordingPromise = cameraRef.current.recordAsync({ maxDuration: 60 });
-      const fillPromise = new Promise<boolean>((resolve) => {
-        fillResolveRef.current = resolve;
-        const animation = Animated.timing(progress, {
-          toValue: 1,
-          duration: 60000,
-          easing: Easing.linear,
-          useNativeDriver: false, // Width animations require the JS driver.
-        });
-        fillAnimationRef.current = animation;
-        animation.start(({ finished }) => {
-          fillResolveRef.current = null;
-          resolve(finished);
-        });
+      const animation = Animated.timing(progress, {
+        toValue: 1,
+        duration: 60000,
+        easing: Easing.linear,
+        useNativeDriver: false, // Width animations require the JS driver.
       });
+      fillAnimationRef.current = animation;
+      animation.start();
 
-      const [video, fillCompleted] = await Promise.all([recordingPromise, fillPromise]);
-      if (!fillCompleted) return;
+      const video = await recordingPromise;
 
       if (video?.uri) {
         router.replace({
@@ -194,12 +187,6 @@ export default function VlogScreen() {
   function stopCapture() {
     if (!recording || !cameraRef.current) return;
     cameraRef.current.stopRecording();
-    // Resolve the recording flow before stopping the visual timer. Calling
-    // animation.stop() first invokes its callback with finished=false, which
-    // used to make manual stops return without opening the review screen.
-    const resolveFill = fillResolveRef.current;
-    fillResolveRef.current = null;
-    resolveFill?.(true);
     fillAnimationRef.current?.stop();
     fillAnimationRef.current = null;
   }
