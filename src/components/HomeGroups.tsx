@@ -9,7 +9,7 @@ import { useDemoGroups } from '@/hooks/use-demo-groups';
 import { createGroup, inviteToGroup, joinGroup } from '@/services/demo-api';
 import { ensureDemoProfile } from '@/storage/demo-profile';
 
-export default function HomeGroups({ open, onClose }: { open: boolean; onClose: () => void }) {
+export default function HomeGroups({ open, onClose, onOpen }: { open: boolean; onClose: () => void; onOpen: () => void }) {
   const { groups, error, refresh } = useDemoGroups();
   const [mode, setMode] = useState<'options' | 'create' | 'join' | 'invite'>('options');
   const [name, setName] = useState('');
@@ -57,15 +57,26 @@ export default function HomeGroups({ open, onClose }: { open: boolean; onClose: 
   function finishCreate() { setMode('options'); setName(''); setCode(''); setSaveError(''); setInviteEmails(''); setCreatedGroup(null); setInviteStatus(''); onClose(); }
   return (
     <>
-      {groups.map(group => (
-        <Pressable key={group.id} style={styles.groupCard} accessibilityRole="button" accessibilityLabel={`Open ${group.name} group vlogs`} onPress={() => router.push({ pathname: '/group-vlogs', params: { groupId: group.id } })}>
-          <View style={styles.avatars}>
-            {group.members.length === 1 ? <ProfileAvatar uri={null} size={44} /> : group.members.slice(0, 3).map((member, index) => <View key={member.id} style={{ marginLeft: index ? -18 : 0 }}><ProfileAvatar uri={member.photoUri} size={44} /></View>)}
+      <View style={styles.groupsCell}>
+        <View style={styles.groupsHeader}>
+          <View style={styles.groupsTitleRow}><Ionicons name="people-outline" size={23} color="#465FA5" /><Text style={styles.groupsTitle}>Groups</Text></View>
+          <Pressable style={styles.addGroupButton} onPress={onOpen} accessibilityRole="button" accessibilityLabel="Create or join a group"><Ionicons name="add" size={25} color="#465FA5" /></Pressable>
+        </View>
+        {groups.length ? groups.map(group => (
+          <Pressable key={group.id} style={styles.groupRow} accessibilityRole="button" accessibilityLabel={`Open ${group.name} group vlogs`} onPress={() => router.push({ pathname: '/group-vlogs', params: { groupId: group.id } })}>
+            <View style={styles.avatars}>
+              {group.members.length === 1 ? <ProfileAvatar uri={null} size={40} /> : group.members.slice(0, 3).map((member, index) => <View key={member.id} style={{ marginLeft: index ? -18 : 0 }}><ProfileAvatar uri={member.photoUri} size={40} /></View>)}
+            </View>
+            <View style={styles.groupText}><Text style={styles.name} numberOfLines={1}>{group.name}</Text><Text style={styles.small}>{group.members.length} member{group.members.length === 1 ? '' : 's'}{group.locked ? ' · locked' : ''}</Text></View>
+            <Ionicons name="chevron-forward" size={20} color="#858B9B" />
+          </Pressable>
+        )) : (
+          <View style={styles.noGroupRow}>
+            <View style={styles.noGroupText}><Ionicons name="people-outline" size={22} color="#858B9B" /><Text style={styles.noGroupLabel}>Not currently in a group</Text></View>
+            <Pressable style={styles.inlineAddButton} onPress={onOpen} accessibilityRole="button" accessibilityLabel="Create or join a group"><Ionicons name="add" size={24} color="#465FA5" /></Pressable>
           </View>
-          <View style={styles.groupText}><Text style={styles.name} numberOfLines={1}>{group.name}</Text><Text style={styles.small}>vlog{group.locked ? ' · locked' : ''}</Text></View>
-          <VlogPill />
-        </Pressable>
-      ))}
+        )}
+      </View>
       {!!error && <Pressable style={styles.errorBox} onPress={refresh} accessibilityRole="button"><Text style={styles.error}>{error}</Text><Text style={styles.link}>Retry groups</Text></Pressable>}
       <Modal transparent visible={open} animationType="slide" onRequestClose={close}>
         <KeyboardAvoidingView style={styles.overlay} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
@@ -110,8 +121,8 @@ export default function HomeGroups({ open, onClose }: { open: boolean; onClose: 
   );
 }
 const styles = StyleSheet.create({
-  groupCard: { flexDirection: 'row', alignItems: 'center', gap: 12, borderRadius: 999, backgroundColor: '#FFFFFF', padding: 20, marginBottom: 16 },
-  avatars: { flexDirection: 'row', minWidth: 44 }, groupText: { flex: 1, gap: 3 }, name: { fontSize: 17, fontWeight: '600', color: '#262D42' }, small: { fontSize: 12, color: '#777D8C' },
+  groupsCell: { backgroundColor: '#FFFFFF', borderRadius: 20, padding: 18, marginBottom: 16 }, groupsHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 8 }, groupsTitleRow: { flexDirection: 'row', alignItems: 'center', gap: 10 }, groupsTitle: { fontSize: 19, fontWeight: '700', color: '#262D42' }, addGroupButton: { width: 40, height: 40, borderRadius: 20, backgroundColor: '#E9EBF3', alignItems: 'center', justifyContent: 'center' }, groupRow: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 62, borderTopWidth: 1, borderTopColor: '#EFF0F4', paddingVertical: 9 }, noGroupRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', borderTopWidth: 1, borderTopColor: '#EFF0F4', paddingTop: 14 }, noGroupText: { flexDirection: 'row', alignItems: 'center', gap: 10 }, noGroupLabel: { color: '#777D8C', fontSize: 15 }, inlineAddButton: { width: 38, height: 38, borderRadius: 19, backgroundColor: '#E9EBF3', alignItems: 'center', justifyContent: 'center' },
+  avatars: { flexDirection: 'row', minWidth: 40 }, groupText: { flex: 1, gap: 3 }, name: { fontSize: 16, fontWeight: '600', color: '#262D42' }, small: { fontSize: 12, color: '#777D8C' },
   overlay: { flex: 1, justifyContent: 'flex-end', backgroundColor: 'rgba(0,0,0,0.3)' }, sheet: { maxHeight: '85%', minHeight: 350, borderTopLeftRadius: 28, borderTopRightRadius: 28, backgroundColor: '#F7F6F2', paddingBottom: 35 },
   header: { flexDirection: 'row', justifyContent: 'space-between', paddingHorizontal: 12, paddingTop: 10 }, button: { minWidth: 60, minHeight: 44, paddingHorizontal: 10, alignItems: 'center', justifyContent: 'center' },
   sheetContent: { paddingHorizontal: 24, paddingBottom: 24, gap: 15 }, titleRow: { flexDirection: 'row', alignItems: 'center', gap: 14, marginVertical: 12 }, title: { fontSize: 24, fontWeight: 'bold', color: '#262D42' },

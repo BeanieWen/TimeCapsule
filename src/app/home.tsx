@@ -1,7 +1,8 @@
 
 import Ionicons from '@expo/vector-icons/Ionicons';
+import { useVideoPlayer, VideoView } from 'expo-video';
 import { router } from 'expo-router';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 
 import {
   Alert,
@@ -17,13 +18,19 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import HomeUpcomingEvents from '@/components/HomeUpcomingEvents';
 import HomeGroups from '@/components/HomeGroups';
-import ProfileAvatar from '@/components/ProfileAvatar';
-import VlogPill from '@/components/VlogPill';
-import { useLocalProfile } from '@/hooks/use-local-profile';
+import { listLibraryMedia, type LibraryMedia } from '@/services/demo-api';
+
+function HomeMediaPreview({ item }: { item: LibraryMedia | null }) {
+  const player = useVideoPlayer(item?.kind === 'video' ? item.uri : '', instance => { instance.loop = true; instance.muted = true; instance.play(); });
+  if (!item) return <View style={styles.mediaEmpty}><Ionicons name="images-outline" size={25} color="#AAB0C0" /><Text style={styles.mediaEmptyText}>No media yet</Text></View>;
+  if (item.kind === 'photo') return <Image source={{ uri: item.uri }} style={styles.latestMedia} resizeMode="cover" />;
+  return <VideoView pointerEvents="none" player={player} style={styles.latestMedia} contentFit="cover" nativeControls={false} />;
+}
 
 export default function HomeScreen() {
-  const profile = useLocalProfile();
   const [groupActions, setGroupActions] = useState(false);
+  const [latestMedia, setLatestMedia] = useState<LibraryMedia | null>(null);
+  useEffect(() => { void listLibraryMedia().then(items => setLatestMedia(items[0] ?? null)).catch(() => setLatestMedia(null)); }, []);
   return (
     <SafeAreaView style={styles.container}>
 
@@ -44,7 +51,6 @@ export default function HomeScreen() {
           />
 
           <View style={styles.headerActions}>
-          <Pressable style={styles.notificationButton} onPress={() => setGroupActions(true)} accessibilityRole="button" accessibilityLabel="Create or join a vlog group"><Ionicons name="add" size={29} color="#465FA5" /></Pressable>
           <Pressable
             style={styles.notificationButton}
             accessibilityRole="button"
@@ -70,17 +76,17 @@ export default function HomeScreen() {
         <HomeUpcomingEvents />
 
         <Pressable
-          style={styles.vlogCard}
+          style={styles.mediaCard}
           accessibilityRole="button"
-          accessibilityLabel="Open your vlogs"
-          onPress={() => router.push('/my-vlogs')}
+          accessibilityLabel="Open your photo library"
+          onPress={() => router.push('/photos')}
         >
-          <ProfileAvatar uri={profile.photoUri} size={54} />
-          <Text style={styles.vlogLabel}>vlog</Text>
-          <VlogPill />
+          <HomeMediaPreview item={latestMedia} />
+          <View style={styles.mediaCardText}><Text style={styles.mediaTitle}>{latestMedia ? 'Latest media' : 'Photo Library'}</Text><Text style={styles.mediaSubtitle}>{latestMedia ? new Date(latestMedia.capturedAt).toLocaleDateString() : 'Upload photos and videos'}</Text></View>
+          <Ionicons name="chevron-forward" size={21} color="#858B9B" />
         </Pressable>
 
-        <HomeGroups open={groupActions} onClose={() => setGroupActions(false)} />
+        <HomeGroups open={groupActions} onOpen={() => setGroupActions(true)} onClose={() => setGroupActions(false)} />
 
         {/* STEP COUNTER */}
         <Pressable
@@ -209,7 +215,7 @@ const styles = StyleSheet.create({
 
   content: {
     paddingHorizontal: 14,
-    paddingTop: 0,
+    paddingTop: 12,
     paddingBottom: 30,
   },
 
@@ -218,8 +224,8 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    minHeight: 48,
-    marginBottom: 28,
+    minHeight: 68,
+    marginBottom: 20,
   },
 
   appTitle: {
@@ -236,7 +242,7 @@ const styles = StyleSheet.create({
   },
   appLogo: {
     width: 155,
-    height: 48,
+    height: 64,
   },
 
   notificationButton: {
@@ -249,17 +255,16 @@ const styles = StyleSheet.create({
   },
   headerActions: { flexDirection: 'row', gap: 8 },
 
-  vlogCard: {
+  mediaCard: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 15,
+    gap: 13,
     backgroundColor: '#FFFFFF',
-    borderRadius: 999,
-    paddingHorizontal: 20,
-    paddingVertical: 19,
+    borderRadius: 20,
+    padding: 12,
     marginBottom: 16,
   },
-  vlogLabel: { flex: 1, alignSelf: 'flex-start', paddingTop: 4, fontSize: 18, fontWeight: 'bold', color: '#262D42' },
+  latestMedia: { width: 58, height: 58, borderRadius: 14, backgroundColor: '#DDE0E8' }, mediaEmpty: { width: 58, height: 58, borderRadius: 14, backgroundColor: '#E9EBF3', alignItems: 'center', justifyContent: 'center' }, mediaEmptyText: { color: '#858B9B', fontSize: 9, marginTop: 2 }, mediaCardText: { flex: 1, gap: 4 }, mediaTitle: { fontSize: 17, fontWeight: '700', color: '#262D42' }, mediaSubtitle: { fontSize: 12, color: '#777D8C' },
 
   // STEPS CARD
   stepsCard: {
