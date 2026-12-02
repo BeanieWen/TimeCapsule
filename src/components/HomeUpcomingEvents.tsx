@@ -8,7 +8,7 @@ import type { CalendarEvent } from '@/types/calendar';
 import { calendarEventRange, upcomingCalendarEvents } from '@/utils/calendar';
 import { useAppTheme } from '@/theme/AppTheme';
 
-const DAY_IN_MS = 24 * 60 * 60 * 1000;
+const DAY_IN_MS = 48 * 60 * 60 * 1000;
 
 export default function HomeUpcomingEvents() {
   const { colors } = useAppTheme();
@@ -67,8 +67,8 @@ export default function HomeUpcomingEvents() {
           showsHorizontalScrollIndicator
           contentContainerStyle={styles.list}
           ListEmptyComponent={(
-            <Pressable style={styles.status} onPress={() => router.push('/calendar')} accessibilityRole="button" accessibilityLabel="No events in the next 24 hours. Open Calendar">
-              <Text style={styles.statusText}>No events in the next 24 hours.</Text>
+            <Pressable style={styles.status} onPress={() => router.push('/calendar')} accessibilityRole="button" accessibilityLabel="No events in the next 48 hours. Open Calendar">
+              <Text style={styles.statusText}>No events in the next 48 hours.</Text>
               <Text style={styles.link}>Open Calendar</Text>
             </Pressable>
           )}

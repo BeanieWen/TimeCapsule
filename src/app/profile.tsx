@@ -22,6 +22,7 @@ import {
 
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useAppTheme } from '@/theme/AppTheme';
+import BirthdayPicker from '@/components/BirthdayPicker';
 
 type ProfileData = {
   name: string;
@@ -201,6 +202,10 @@ export default function ProfileScreen() {
   }
 
   function showPhotoOptions() {
+    if (Platform.OS === 'web') {
+      void choosePhoto();
+      return;
+    }
     Alert.alert(
       'Profile Photo',
       'Choose an option',
@@ -493,16 +498,7 @@ export default function ProfileScreen() {
             {editor === 'birthday' && (
               <>
                 <Text style={styles.modalDescription}>Add your birthday so it can be shown on your profile.</Text>
-                <TextInput
-                  style={styles.input}
-                  placeholder="YYYY-MM-DD"
-                  placeholderTextColor="#626B7A"
-                  value={draftBirthday}
-                  onChangeText={setDraftBirthday}
-                  keyboardType="numbers-and-punctuation"
-                  maxLength={10}
-                  autoFocus
-                />
+                <BirthdayPicker value={draftBirthday} onChange={setDraftBirthday} />
                 <Pressable style={styles.saveButton} onPress={() => { void saveBirthday(); }}>
                   <Text style={styles.saveButtonText}>Save Birthday</Text>
                 </Pressable>

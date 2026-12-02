@@ -39,6 +39,7 @@ async function storeProfile(profile: DemoProfile, expectedId?: string): Promise<
 }
 
 async function savePhoto(profile: DemoProfile, uri: string | null): Promise<DemoProfile> {
+  if (usesLocalWebDemo()) return { ...profile, photoUri: uri };
   if (!uri) return normalizeProfile(await demoRequest<DemoProfile>('/profiles/me/photo', { method: 'DELETE', userId: profile.id }));
   const form = new FormData();
   if (Platform.OS === 'web') {
@@ -105,6 +106,7 @@ export async function ensureDemoProfile(): Promise<DemoProfile> {
 
 export async function updateDemoProfile(changes: Partial<Omit<DemoProfile, 'id'>>): Promise<DemoProfile> {
   const current = await ensureDemoProfile();
+  if (usesLocalWebDemo()) return storeProfile({ ...current, ...changes, id: current.id });
   let updated = normalizeProfile(await demoRequest<DemoProfile>('/profiles/me', { method: 'PATCH', body: { ...current, ...changes }, userId: current.id }));
   if ('photoUri' in changes) updated = await savePhoto(updated, changes.photoUri ?? null);
   return storeProfile(updated, current.id);

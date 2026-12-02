@@ -41,9 +41,10 @@ function RecordedVideo({ uri }: { uri: string }) {
 
 export default function VlogReviewScreen() {
   const { uri, capturedAt, groupId, showCancelChoice } = useLocalSearchParams<{uri?: string; capturedAt?: string; groupId?: string; showCancelChoice?: string}>();
+  const requestedGroupId = typeof groupId === 'string' ? groupId : undefined;
   const profile = useLocalProfile();
   const { groups, error: groupError, refresh: refreshGroups, loaded: groupsLoaded } = useDemoGroups();
-  const [selectedGroups, setSelectedGroups] = useState<string[]>(() => groupId ? [groupId] : []);
+  const [selectedGroups, setSelectedGroups] = useState<string[]>(() => requestedGroupId ? [requestedGroupId] : []);
   const [clipId] = useState(() => `vlog-${Date.now()}-${Math.random().toString(36).slice(2)}`);
   const [caption, setCaption] = useState('');
   const [saving, setSaving] = useState(false);
@@ -57,9 +58,9 @@ export default function VlogReviewScreen() {
   // Snapshot the checked destinations at save time. The backend uses this
   // exact list to create the shared group links in the same transaction as
   // the personal vlog upload.
-  const checkedGroupIds = [...new Set(selectedGroups.filter(id => id === groupId || groups.some(group => group.id === id)))];
+  const checkedGroupIds = [...new Set(selectedGroups.filter(id => id === requestedGroupId || groups.some(group => group.id === id)))];
   const availableGroups = checkedGroupIds;
-  const canSave = Boolean(processedUri && capturedAt && !saving && (groupsLoaded || groupId));
+  const canSave = Boolean(processedUri && capturedAt && !saving && (groupsLoaded || requestedGroupId));
 
   useEffect(() => {
     if (!uri) return;
@@ -103,7 +104,7 @@ export default function VlogReviewScreen() {
         ], { cancelable: false });
         return;
       }
-      if (groupId && availableGroups.includes(groupId)) router.dismissTo({ pathname: '/group-vlogs', params: { groupId, capturedAt } });
+      if (requestedGroupId && availableGroups.includes(requestedGroupId)) router.dismissTo({ pathname: '/group-vlogs', params: { groupId: requestedGroupId, capturedAt } });
       else router.dismissTo({ pathname: '/my-vlogs', params: { capturedAt } });
     } catch (error) {
       console.log(error);
@@ -117,7 +118,7 @@ export default function VlogReviewScreen() {
   function discardClip() {
     if (saving) return;
     setShowCancelChoiceModal(false);
-    router.replace({ pathname: '/vlog', params: groupId ? { groupId } : {} });
+    router.replace({ pathname: '/vlog', params: requestedGroupId ? { groupId: requestedGroupId } : {} });
   }
 
   return (
