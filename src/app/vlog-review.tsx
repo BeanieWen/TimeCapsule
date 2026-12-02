@@ -54,7 +54,11 @@ export default function VlogReviewScreen() {
   const currentResult = processed.source === uri && processed.attempt === attempt;
   const processedUri = currentResult ? processed.uri : undefined;
   const processingError = currentResult ? processed.error : undefined;
-  const availableGroups = selectedGroups.filter(id => groups.some(group => group.id === id));
+  // Snapshot the checked destinations at save time. The backend uses this
+  // exact list to create the shared group links in the same transaction as
+  // the personal vlog upload.
+  const checkedGroupIds = [...new Set(selectedGroups.filter(id => groups.some(group => group.id === id)))];
+  const availableGroups = checkedGroupIds;
   const canSave = Boolean(processedUri && capturedAt && !saving && groupsLoaded);
 
   useEffect(() => {
@@ -92,7 +96,7 @@ export default function VlogReviewScreen() {
           capturedAt,
           caption: caption.trim(),
         };
-      }, availableGroups, clipId);
+      }, checkedGroupIds, clipId);
       if (!result.saved) {
         Alert.alert("Vlog taken for this hour, Let's wait a bit~", undefined, [
           { text: 'Close', onPress: () => router.dismissTo('/home') },

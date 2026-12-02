@@ -5,6 +5,7 @@ import { Platform } from 'react-native';
 import { DEMO_PROFILE_KEY } from '@/constants/storage';
 import type { DemoGroup, DemoProfile, GroupFeed } from '@/types/demo';
 import type { SavedVlog } from '@/types/vlog';
+import type { CalendarEvent } from '@/types/calendar';
 import { hourStart } from '@/utils/vlog-timeline';
 
 export class DemoApiError extends Error {
@@ -97,6 +98,18 @@ export async function updateGroup(id: string, changes: { name?: string; locked?:
 export async function getGroupFeed(id: string): Promise<GroupFeed> {
   const feed = await demoRequest<GroupFeed>(`/groups/${id}/vlogs`);
   return { group: normalizeGroup(feed.group), posts: feed.posts.map(normalizeVlog) };
+}
+export async function getGroupCalendar(id: string): Promise<CalendarEvent[]> {
+  return demoRequest<CalendarEvent[]>(`/groups/${id}/calendar`);
+}
+export async function addGroupCalendarEvent(groupId: string, event: CalendarEvent): Promise<CalendarEvent> {
+  return demoRequest<CalendarEvent>(`/groups/${groupId}/calendar`, { method: 'POST', body: event });
+}
+export async function updateGroupCalendarEvent(groupId: string, event: CalendarEvent): Promise<CalendarEvent> {
+  return demoRequest<CalendarEvent>(`/groups/${groupId}/calendar/${encodeURIComponent(event.id)}`, { method: 'PATCH', body: event });
+}
+export async function deleteGroupCalendarEvent(groupId: string, id: string): Promise<void> {
+  await demoRequest(`/groups/${groupId}/calendar/${encodeURIComponent(id)}`, { method: 'DELETE' });
 }
 export async function uploadSharedVlog(post: SavedVlog, groupIds: string[], userId: string): Promise<SavedVlog> {
   const form = new FormData();

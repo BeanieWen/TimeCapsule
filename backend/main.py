@@ -20,7 +20,7 @@ from demo import create_demo_router
 app = FastAPI(title="TimeCapsule LAN demo")
 logger = logging.getLogger("uvicorn.error")
 MAX_UPLOAD_BYTES = 128 * 1024 * 1024
-MAX_DURATION = 60.5  # Allow container/audio rounding around a 60-second recording.
+MAX_DURATION = 20.5  # Allow container/audio rounding around a 20-second recording.
 PROCESSING_TIMEOUT_SECONDS = 120
 
 # GitHub Pages hosts the frontend on a different origin than the API. Set
@@ -157,7 +157,7 @@ def validate_source(info: dict) -> tuple[int, int]:
         raise HTTPException(422, "The recording resolution is too large.")
     length = duration(info)
     if not math.isfinite(length) or not 0 < length <= MAX_DURATION:
-        raise HTTPException(422, "Upload a vlog recording up to 60 seconds long.")
+        raise HTTPException(422, "Upload a vlog recording up to 20 seconds long.")
     # Normalize every supported camera shape into a landscape 16:9 frame.
     # The width is preserved and the height is rounded down to an even value;
     # FFmpeg pads narrower/aspect-ratio-mismatched video instead of cropping it.

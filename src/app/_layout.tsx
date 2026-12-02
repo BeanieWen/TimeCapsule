@@ -1,6 +1,7 @@
 import { Stack } from 'expo-router';
 import { useEffect } from 'react';
 import { Platform } from 'react-native';
+import { AppThemeProvider } from '@/theme/AppTheme';
 
 export default function RootLayout() {
   useEffect(() => {
@@ -22,7 +23,8 @@ export default function RootLayout() {
   }, []);
 
   return (
-    <Stack>
+    <AppThemeProvider>
+      <Stack>
       <Stack.Screen
         name="index"
         options={{ headerShown: false }}
@@ -70,6 +72,7 @@ export default function RootLayout() {
 
       <Stack.Screen name="group-vlogs" options={{ headerShown: false, gestureEnabled: false }} />
 
-    </Stack>
+      </Stack>
+    </AppThemeProvider>
   );
 }

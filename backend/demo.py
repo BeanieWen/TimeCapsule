@@ -50,6 +50,16 @@ class CaptionInput(BaseModel):
     caption: str = Field(max_length=70)
 
 
+class GroupCalendarEventInput(BaseModel):
+    id: str = Field(min_length=1, max_length=120)
+    title: str = Field(min_length=1, max_length=120)
+    startAt: str
+    endAt: str
+    color: str = Field(default="#465FA5", max_length=20)
+    note: str = Field(default="", max_length=500)
+    location: str = Field(default="", max_length=160)
+
+
 class DemoStore:
     def __init__(self, root: Path):
         self.root = root
@@ -92,6 +102,13 @@ class DemoStore:
                     id TEXT PRIMARY KEY, user_id TEXT NOT NULL REFERENCES profiles(id) ON DELETE CASCADE,
                     kind TEXT NOT NULL, caption TEXT NOT NULL, captured_at TEXT NOT NULL,
                     file TEXT NOT NULL, content_type TEXT NOT NULL
+                );
+                CREATE TABLE IF NOT EXISTS group_calendar_events (
+                    id TEXT NOT NULL, group_id TEXT NOT NULL REFERENCES groups(id) ON DELETE CASCADE,
+                    title TEXT NOT NULL, start_at TEXT NOT NULL, end_at TEXT NOT NULL,
+                    color TEXT NOT NULL, note TEXT NOT NULL, location TEXT NOT NULL,
+                    created_by TEXT NOT NULL REFERENCES profiles(id), created_at REAL NOT NULL,
+                    PRIMARY KEY(group_id, id)
                 );
             """)
 
@@ -346,6 +363,57 @@ def create_demo_router(root: Path, validate_video: Callable[[Path], None]) -> AP
                 raise HTTPException(403, "Only the group creator can delete it.")
             db.execute("DELETE FROM groups WHERE id=?", (group_id,))
         return {"ok": True}
+
+    def calendar_event(row):
+        return {"id": row["id"], "title": row["title"], "startAt": row["start_at"], "endAt": row["end_at"], "color": row["color"], "note": row["note"], "location": row["location"]}
+
+    @router.get("/groups/{group_id}/calendar")
+    def get_group_calendar(group_id: str, x_demo_user: str = Header()):
+        with store.connect() as db:
+            store.member(db, group_id, x_demo_user)
+            rows = db.execute("SELECT * FROM group_calendar_events WHERE group_id=? ORDER BY start_at, id", (group_id,)).fetchall()
+            return [calendar_event(row) for row in rows]
+
+    @router.post("/groups/{group_id}/calendar", status_code=201)
+    def add_group_calendar_event(group_id: str, body: GroupCalendarEventInput, x_demo_user: str = Header()):
+        try:
+            start = datetime.fromisoformat(body.startAt.replace("Z", "+00:00"))
+            end = datetime.fromisoformat(body.endAt.replace("Z", "+00:00"))
+            if end <= start:
+                raise ValueError
+        except ValueError:
+            raise HTTPException(422, "The event times are invalid.")
+        with store.connect() as db:
+            store.member(db, group_id, x_demo_user)
+            db.execute("INSERT OR REPLACE INTO group_calendar_events VALUES(?,?,?,?,?,?,?,?,?,?)", (body.id, group_id, body.title.strip(), start.isoformat(), end.isoformat(), body.color, body.note.strip(), body.location.strip(), x_demo_user, time.time()))
+            row = db.execute("SELECT * FROM group_calendar_events WHERE group_id=? AND id=?", (group_id, body.id)).fetchone()
+            return calendar_event(row)
+
+    @router.patch("/groups/{group_id}/calendar/{event_id}")
+    def update_group_calendar_event(group_id: str, event_id: str, body: GroupCalendarEventInput, x_demo_user: str = Header()):
+        with store.connect() as db:
+            store.member(db, group_id, x_demo_user)
+            existing = db.execute("SELECT * FROM group_calendar_events WHERE group_id=? AND id=?", (group_id, event_id)).fetchone()
+            if existing is None:
+                raise HTTPException(404, "This group event is no longer available.")
+            try:
+                start = datetime.fromisoformat(body.startAt.replace("Z", "+00:00"))
+                end = datetime.fromisoformat(body.endAt.replace("Z", "+00:00"))
+                if end <= start:
+                    raise ValueError
+            except ValueError:
+                raise HTTPException(422, "The event times are invalid.")
+            db.execute("UPDATE group_calendar_events SET title=?,start_at=?,end_at=?,color=?,note=?,location=? WHERE group_id=? AND id=?", (body.title.strip(), start.isoformat(), end.isoformat(), body.color, body.note.strip(), body.location.strip(), group_id, event_id))
+            return calendar_event(db.execute("SELECT * FROM group_calendar_events WHERE group_id=? AND id=?", (group_id, event_id)).fetchone())
+
+    @router.delete("/groups/{group_id}/calendar/{event_id}")
+    def delete_group_calendar_event(group_id: str, event_id: str, x_demo_user: str = Header()):
+        with store.connect() as db:
+            store.member(db, group_id, x_demo_user)
+            result = db.execute("DELETE FROM group_calendar_events WHERE group_id=? AND id=?", (group_id, event_id))
+            if result.rowcount == 0:
+                raise HTTPException(404, "This group event is no longer available.")
+            return {"ok": True}
 
     @router.get("/groups/{group_id}/vlogs")
     def group_vlogs(group_id: str, x_demo_user: str = Header()):

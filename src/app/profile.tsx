@@ -21,6 +21,7 @@ import {
 } from 'react-native';
 
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { useAppTheme } from '@/theme/AppTheme';
 
 type ProfileData = {
   name: string;
@@ -36,9 +37,11 @@ const emptyProfile: ProfileData = {
   photoUri: null,
 };
 
-type Editor = 'name' | 'email' | null;
+type Editor = 'name' | 'email' | 'birthday' | null;
 
 export default function ProfileScreen() {
+  const { darkMode, colors, toggleDarkMode } = useAppTheme();
+  const styles = createStyles(colors);
 
   const [profile, setProfile] =
     useState<ProfileData>(emptyProfile);
@@ -47,6 +50,7 @@ export default function ProfileScreen() {
 
   const [draftName, setDraftName] = useState('');
   const [draftEmail, setDraftEmail] = useState('');
+  const [draftBirthday, setDraftBirthday] = useState('');
   const [verificationCode, setVerificationCode] =
     useState('');
 
@@ -154,6 +158,25 @@ export default function ProfileScreen() {
     if (saved) {
       setEditor(null);
     }
+  }
+
+  function openBirthdayEditor() {
+    setDraftBirthday(profile.birthday || '');
+    setEditor('birthday');
+  }
+
+  async function saveBirthday() {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(draftBirthday.trim())) {
+      Alert.alert('Invalid Birthday', 'Use the format YYYY-MM-DD.');
+      return;
+    }
+    const date = new Date(`${draftBirthday.trim()}T00:00:00`);
+    if (Number.isNaN(date.getTime())) {
+      Alert.alert('Invalid Birthday', 'Enter a valid date.');
+      return;
+    }
+    const saved = await updateProfile({ birthday: draftBirthday.trim() });
+    if (saved) setEditor(null);
   }
 
   // Choose a profile photo.
@@ -303,6 +326,26 @@ export default function ProfileScreen() {
 
         <View style={styles.settingsCard}>
 
+          {/* DARK MODE */}
+          <Pressable
+            style={styles.settingsRow}
+            onPress={toggleDarkMode}
+            accessibilityRole="switch"
+            accessibilityState={{ checked: darkMode }}
+            accessibilityLabel="Dark mode"
+          >
+            <Ionicons name={darkMode ? 'moon' : 'moon-outline'} size={23} color={colors.primary} />
+            <View style={styles.rowTextContainer}>
+              <Text style={styles.rowTitle}>Dark Mode</Text>
+              <Text style={styles.rowSubtitle}>{darkMode ? 'On' : 'Off'}</Text>
+            </View>
+            <View style={[styles.switchTrack, darkMode && styles.switchTrackOn]}>
+              <View style={[styles.switchThumb, darkMode && styles.switchThumbOn]} />
+            </View>
+          </Pressable>
+
+          <View style={styles.divider} />
+
           {/* EMAIL */}
           <Pressable
             style={styles.settingsRow}
@@ -331,7 +374,7 @@ export default function ProfileScreen() {
           <View style={styles.divider} />
 
           {/* BIRTHDAY */}
-          <View style={styles.settingsRow}>
+          <Pressable style={styles.settingsRow} onPress={openBirthdayEditor} accessibilityRole="button" accessibilityLabel="Edit birthday">
             <Ionicons
               name="gift-outline"
               size={23}
@@ -344,7 +387,7 @@ export default function ProfileScreen() {
                 {profile.birthday || 'Not set yet'}
               </Text>
             </View>
-          </View>
+          </Pressable>
 
           <View style={styles.divider} />
 
@@ -403,6 +446,8 @@ export default function ProfileScreen() {
               <Text style={styles.modalTitle}>
                 {editor === 'name'
                   ? 'Edit Your Name'
+                  : editor === 'birthday'
+                    ? 'Add Your Birthday'
                   : emailStage === 'enter'
                     ? 'Change Email'
                     : 'Verify New Email'}
@@ -441,6 +486,25 @@ export default function ProfileScreen() {
                   <Text style={styles.saveButtonText}>
                     Save Name
                   </Text>
+                </Pressable>
+              </>
+            )}
+
+            {editor === 'birthday' && (
+              <>
+                <Text style={styles.modalDescription}>Add your birthday so it can be shown on your profile.</Text>
+                <TextInput
+                  style={styles.input}
+                  placeholder="YYYY-MM-DD"
+                  placeholderTextColor="#626B7A"
+                  value={draftBirthday}
+                  onChangeText={setDraftBirthday}
+                  keyboardType="numbers-and-punctuation"
+                  maxLength={10}
+                  autoFocus
+                />
+                <Pressable style={styles.saveButton} onPress={() => { void saveBirthday(); }}>
+                  <Text style={styles.saveButtonText}>Save Birthday</Text>
                 </Pressable>
               </>
             )}
@@ -527,10 +591,10 @@ export default function ProfileScreen() {
   );
 }
 
-const styles = StyleSheet.create({
+function createStyles(colors: ReturnType<typeof useAppTheme>['colors']) { return StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#F7F6F2',
+    backgroundColor: colors.background,
   },
   content: {
     paddingHorizontal: 20,
@@ -552,7 +616,7 @@ const styles = StyleSheet.create({
     width: 112,
     height: 112,
     borderRadius: 56,
-    backgroundColor: '#E9EBF3',
+    backgroundColor: colors.iconBackground,
     alignItems: 'center',
     justifyContent: 'center',
     overflow: 'hidden',
@@ -572,7 +636,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     borderWidth: 3,
-    borderColor: '#F7F6F2',
+    borderColor: colors.background,
   },
 
   // NAME
@@ -586,18 +650,18 @@ const styles = StyleSheet.create({
   name: {
     fontSize: 25,
     fontWeight: 'bold',
-    color: '#262D42',
+    color: colors.text,
   },
 
   // ACCOUNT
   sectionTitle: {
     fontSize: 19,
     fontWeight: 'bold',
-    color: '#262D42',
+    color: colors.text,
     marginBottom: 15,
   },
   settingsCard: {
-    backgroundColor: '#FFFFFF',
+    backgroundColor: colors.surface,
     borderRadius: 18,
     paddingHorizontal: 18,
   },
@@ -614,16 +678,16 @@ const styles = StyleSheet.create({
   rowTitle: {
     fontSize: 16,
     fontWeight: '500',
-    color: '#262D42',
+    color: colors.text,
   },
   rowSubtitle: {
     fontSize: 13,
-    color: '#777D8C',
+    color: colors.mutedText,
     marginTop: 5,
   },
   divider: {
     height: 1,
-    backgroundColor: '#EEEEEE',
+    backgroundColor: colors.border,
   },
   deleteText: {
     fontSize: 16,
@@ -639,7 +703,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 24,
   },
   modalCard: {
-    backgroundColor: '#F7F6F2',
+    backgroundColor: colors.background,
     borderRadius: 24,
     padding: 24,
   },
@@ -654,44 +718,44 @@ const styles = StyleSheet.create({
     flex: 1,
     fontSize: 22,
     fontWeight: 'bold',
-    color: '#262D42',
+    color: colors.text,
   },
   modalDescription: {
     fontSize: 14,
-    color: '#777D8C',
+    color: colors.mutedText,
     lineHeight: 21,
     marginBottom: 17,
   },
   input: {
-    backgroundColor: '#F0F1F5',
+    backgroundColor: colors.input,
     borderWidth: 1,
-    borderColor: '#B8BECA',
+    borderColor: colors.border,
     borderRadius: 13,
     padding: 15,
     fontSize: 16,
-    color: '#262D42',
+    color: colors.text,
   },
   saveButton: {
-    backgroundColor: '#465FA5',
+    backgroundColor: colors.primary,
     padding: 16,
     borderRadius: 13,
     alignItems: 'center',
     marginTop: 20,
   },
   saveButtonText: {
-    color: '#FFFFFF',
+    color: colors.primary === '#FFFFFF' ? '#262D42' : '#FFFFFF',
     fontSize: 16,
     fontWeight: 'bold',
   },
   emailPreview: {
     fontSize: 16,
     fontWeight: 'bold',
-    color: '#262D42',
+    color: colors.text,
     marginBottom: 16,
   },
   demoNote: {
     fontSize: 13,
-    color: '#465FA5',
+    color: colors.primary,
     marginBottom: 14,
   },
   backButton: {
@@ -700,8 +764,12 @@ const styles = StyleSheet.create({
     marginTop: 8,
   },
   backText: {
-    color: '#465FA5',
+    color: colors.primary,
     fontSize: 15,
     fontWeight: '600',
   },
-});
+  switchTrack: { width: 48, height: 28, borderRadius: 14, backgroundColor: colors.iconBackground, justifyContent: 'center', paddingHorizontal: 3 },
+  switchTrackOn: { backgroundColor: colors.primary },
+  switchThumb: { width: 22, height: 22, borderRadius: 11, backgroundColor: colors.mutedText },
+  switchThumbOn: { alignSelf: 'flex-end', backgroundColor: colors.background },
+}); }

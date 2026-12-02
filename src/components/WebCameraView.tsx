@@ -12,11 +12,12 @@ type Props = {
   facing: 'front' | 'back';
   style?: unknown;
   enableTorch?: boolean;
+  zoom?: number;
   onCameraReady?: () => void;
   onMountError?: (error: { message: string }) => void;
 };
 
-const WebCameraView = forwardRef<WebCameraHandle, Props>(function WebCameraView({ facing, style, enableTorch, onCameraReady, onMountError }, ref) {
+const WebCameraView = forwardRef<WebCameraHandle, Props>(function WebCameraView({ facing, style, enableTorch, zoom = 0, onCameraReady, onMountError }, ref) {
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
   const recorderRef = useRef<MediaRecorder | null>(null);
@@ -59,6 +60,16 @@ const WebCameraView = forwardRef<WebCameraHandle, Props>(function WebCameraView(
     };
   }, [facing]);
 
+  useEffect(() => {
+    const track = streamRef.current?.getVideoTracks()[0];
+    if (!track || typeof track.applyConstraints !== 'function') return;
+    const advanced = [{ zoom: 1 + zoom * 2, torch: Boolean(enableTorch) }] as unknown as MediaTrackConstraintSet[];
+    void track.applyConstraints({ advanced }).catch(() => {
+      // Some browsers do not expose hardware zoom/torch controls. The preview
+      // still reflects the requested zoom, and native Expo Camera handles both.
+    });
+  }, [enableTorch, zoom]);
+
   useImperativeHandle(ref, () => ({
     async getAvailableLensesAsync() { return []; },
     async takePictureAsync(options: { quality?: number; skipProcessing?: boolean } = {}) {
@@ -93,7 +104,7 @@ const WebCameraView = forwardRef<WebCameraHandle, Props>(function WebCameraView(
         if (resolve) resolve({ uri: URL.createObjectURL(blob) });
       };
       recorder.start(250);
-      const duration = Math.min(Math.max(options.maxDuration ?? 60, 1), 60) * 1000;
+      const duration = Math.min(Math.max(options.maxDuration ?? 20, 1), 20) * 1000;
       stopTimerRef.current = setTimeout(() => {
         if (recorder.state === 'recording') recorder.stop();
       }, duration);
@@ -108,7 +119,7 @@ const WebCameraView = forwardRef<WebCameraHandle, Props>(function WebCameraView(
     styles.video,
     style,
     {
-      transform: facing === 'front' ? 'scaleX(-1)' : undefined,
+      transform: `${facing === 'front' ? 'scaleX(-1) ' : ''}scale(${1 + zoom * 1.5})`,
       filter: enableTorch ? 'brightness(1.15)' : undefined,
     },
   ]) as React.CSSProperties;

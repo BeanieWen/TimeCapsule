@@ -1,4 +1,5 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
+import { useVideoPlayer, VideoView } from 'expo-video';
 import { router, useFocusEffect, useIsFocused, useLocalSearchParams } from 'expo-router';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { ActivityIndicator, AppState, PanResponder, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
@@ -11,7 +12,18 @@ import { useFocusedClock } from '@/hooks/use-focused-clock';
 import { DemoApiError, getGroupFeed } from '@/services/demo-api';
 import { ensureDemoProfile } from '@/storage/demo-profile';
 import type { GroupFeed } from '@/types/demo';
+import type { SavedVlog } from '@/types/vlog';
 import { dayLabel, dayStart, groupDayHours, hourStart, moveDay, moveHour, vlogGesture } from '@/utils/vlog-timeline';
+
+function GroupMediaViewer({ post, onClose }: { post: SavedVlog; onClose: () => void }) {
+  const player = useVideoPlayer(post.uri, instance => { instance.loop = false; instance.muted = false; });
+  return <View style={styles.viewerBackdrop} accessibilityViewIsModal>
+    <Pressable style={styles.viewerClose} onPress={onClose} accessibilityRole="button" accessibilityLabel="Close media viewer"><Ionicons name="close" size={30} color="#FFFFFF" /></Pressable>
+    <VideoView player={player} style={styles.viewerVideo} contentFit="contain" nativeControls />
+    <Text style={styles.viewerCaption}>{post.author}{post.caption ? ` · ${post.caption}` : ''}</Text>
+    <Pressable style={styles.replayButton} onPress={() => { player.currentTime = 0; player.play(); }} accessibilityRole="button" accessibilityLabel="Replay group vlog"><Ionicons name="refresh" size={19} color="#FFFFFF" /><Text style={styles.replayText}>Replay</Text></Pressable>
+  </View>;
+}
 
 export default function GroupVlogsScreen() {
   const { groupId, capturedAt } = useLocalSearchParams<{ groupId?: string; capturedAt?: string }>();
@@ -24,6 +36,7 @@ export default function GroupVlogsScreen() {
   const [frameWidth, setFrameWidth] = useState(0);
   const [selection, setSelection] = useState<{ day: number | null; hour: number | null }>({ day: null, hour: null });
   const [toast, setToast] = useState('');
+  const [selectedPost, setSelectedPost] = useState<SavedVlog | null>(null);
 
   useFocusEffect(useCallback(() => {
     let active = true;
@@ -99,6 +112,7 @@ export default function GroupVlogsScreen() {
           <Text style={styles.title} numberOfLines={1}>{feed?.group.name ?? 'Group'}</Text>
           <Ionicons name="chevron-forward" size={18} color="#858B9B" accessible={false} />
         </Pressable>
+        <Pressable style={styles.calendarButton} onPress={() => feed && router.push({ pathname: '/group-calendar', params: { groupId, groupName: feed.group.name } })} accessibilityRole="button" accessibilityLabel="Open shared group calendar"><Ionicons name="calendar-outline" size={23} color="#465FA5" /></Pressable>
         <View style={styles.headerButton} />
       </View>
       {!!toast && <View pointerEvents="none" style={styles.toast}><Text style={styles.toastText}>{toast}</Text></View>}
@@ -119,6 +133,7 @@ export default function GroupVlogsScreen() {
                   if (action) changeHour(action.direction);
                 }} onLayout={event => setFrameWidth(event.nativeEvent.layout.width)} accessibilityRole="button" accessibilityLabel={`${member.name}, ${clock(slot.hour)}${post ? '' : ', no vlog'}, tap left or right for hours`}>
                   {post && focused && !details && <VlogPlayback key={post.id} uri={post.uri} />}
+                  {post && <Pressable style={styles.mediaOpenButton} onPress={() => setSelectedPost(post)} accessibilityRole="button" accessibilityLabel={`View ${member.name}'s vlog`}><Ionicons name="play" size={24} color="#FFFFFF" /></Pressable>}
                   <View pointerEvents="none" style={styles.annotations}>
                     {(post || Object.keys(slot.posts).length > 0 || slot.hour === hourStart(now)) && <Text style={post ? styles.clock : styles.blankClock}>{clock(post?.capturedAt ?? slot.hour)}</Text>}
                     {!!post?.caption && <Text style={styles.caption}>{post.caption}</Text>}
@@ -131,15 +146,16 @@ export default function GroupVlogsScreen() {
       )}
       <View style={styles.footer}><RecordButton disabled={!feed} onPress={() => router.push({ pathname: '/vlog', params: { groupId } })} accessibilityLabel="Record a group vlog" /></View>
       {details && feed && <GroupDetails group={feed.group} userId={viewerId} onClose={() => setDetails(false)} onChanged={group => setFeed(current => current ? { ...current, group } : current)} onExited={() => router.dismissTo('/home')} />}
+      {selectedPost && <GroupMediaViewer post={selectedPost} onClose={() => setSelectedPost(null)} />}
     </SafeAreaView>
   );
 }
 
 const styles = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: '#F7F6F2' }, header: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 14, height: 56 }, headerButton: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' }, groupTitle: { flex: 1, padding: 10, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6 }, title: { flexShrink: 1, textAlign: 'center', fontSize: 19, fontWeight: '600', color: '#262D42' },
+  screen: { flex: 1, backgroundColor: '#F7F6F2' }, header: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 14, height: 56 }, headerButton: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' }, groupTitle: { flex: 1, padding: 10, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6 }, calendarButton: { width: 44, height: 44, borderRadius: 16, backgroundColor: '#E9EBF3', alignItems: 'center', justifyContent: 'center' }, title: { flexShrink: 1, textAlign: 'center', fontSize: 19, fontWeight: '600', color: '#262D42' },
   loading: { flex: 1, justifyContent: 'center' }, error: { color: '#B5414E', padding: 14, textAlign: 'center' }, stage: { flex: 1 }, content: { padding: 18, gap: 16, paddingBottom: 24 },
   dots: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', alignItems: 'center', gap: 6, minHeight: 15, marginBottom: 2 }, dot: { height: 7, width: 7, borderRadius: 4, backgroundColor: '#C6CAD5' }, completeDot: { backgroundColor: '#E5B832' }, selectedDot: { backgroundColor: '#465FA5' }, activeDot: { transform: [{ scale: 1.4 }], borderWidth: 1, borderColor: '#262D42' },
   card: { borderRadius: 22, backgroundColor: '#FFFFFF', paddingBottom: 12, overflow: 'hidden' }, profileRow: { flexDirection: 'row', alignItems: 'center', gap: 12, padding: 16 }, name: { flex: 1, color: '#262D42', fontSize: 16, fontWeight: '600' },
-  frame: { aspectRatio: 16 / 9, marginHorizontal: 12, borderRadius: 14, overflow: 'hidden', backgroundColor: '#151825' }, empty: { backgroundColor: '#CDD0D8' }, annotations: { position: 'absolute', inset: 0, alignItems: 'center', justifyContent: 'center', gap: 7 }, clock: { fontSize: 19, color: '#FFFFFF', fontWeight: '600', textShadowColor: '#000000', textShadowRadius: 7 }, blankClock: { fontSize: 24, color: 'rgba(38,45,66,0.28)' }, caption: { color: '#FFFFFF', fontSize: 14, textAlign: 'center', paddingHorizontal: 16, textShadowColor: '#000000', textShadowRadius: 7 },
+  frame: { aspectRatio: 16 / 9, marginHorizontal: 12, borderRadius: 14, overflow: 'hidden', backgroundColor: '#151825' }, empty: { backgroundColor: '#CDD0D8' }, mediaOpenButton: { position: 'absolute', left: '50%', top: '50%', marginLeft: -25, marginTop: -25, width: 50, height: 50, borderRadius: 25, backgroundColor: 'rgba(38,45,66,0.78)', alignItems: 'center', justifyContent: 'center', zIndex: 2 }, annotations: { position: 'absolute', inset: 0, alignItems: 'center', justifyContent: 'center', gap: 7 }, clock: { fontSize: 19, color: '#FFFFFF', fontWeight: '600', textShadowColor: '#000000', textShadowRadius: 7 }, blankClock: { fontSize: 24, color: 'rgba(38,45,66,0.28)' }, caption: { color: '#FFFFFF', fontSize: 14, textAlign: 'center', paddingHorizontal: 16, textShadowColor: '#000000', textShadowRadius: 7 }, viewerBackdrop: { position: 'absolute', top: 0, right: 0, bottom: 0, left: 0, zIndex: 100, elevation: 100, backgroundColor: 'rgba(18,22,34,0.97)', alignItems: 'center', justifyContent: 'center', padding: 20 }, viewerClose: { position: 'absolute', top: 22, right: 22, zIndex: 2, width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(255,255,255,0.16)' }, viewerVideo: { width: '100%', height: '72%' }, viewerCaption: { color: '#FFFFFF', textAlign: 'center', marginTop: 12 }, replayButton: { flexDirection: 'row', alignItems: 'center', gap: 7, backgroundColor: '#465FA5', borderRadius: 12, paddingHorizontal: 15, paddingVertical: 10, marginTop: 14 }, replayText: { color: '#FFFFFF', fontWeight: '700' },
   footer: { paddingHorizontal: 20, paddingVertical: 12, alignItems: 'flex-end' }, toast: { position: 'absolute', alignSelf: 'center', top: 110, zIndex: 10, backgroundColor: '#262D42', paddingHorizontal: 20, paddingVertical: 10, borderRadius: 22 }, toastText: { color: '#FFFFFF', fontSize: 14, fontWeight: '600' },
 });

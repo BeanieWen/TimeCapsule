@@ -219,7 +219,7 @@ export default function MyVlogsScreen() {
             </Pressable>
           </View>
         )}
-          <RecordButton disabled={mutating} onPress={() => router.push('/vlog')} accessibilityLabel="Record a vlog up to 60 seconds" />
+          <RecordButton disabled={mutating} onPress={() => router.push('/vlog')} accessibilityLabel="Record a vlog up to 20 seconds" />
       </View>
 
       <Modal transparent animationType="fade" visible={editor !== null && isFocused} onRequestClose={() => { if (!mutating) setEditor(null); }}>

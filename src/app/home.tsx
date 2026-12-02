@@ -5,7 +5,6 @@ import { router } from 'expo-router';
 import { useEffect, useState } from 'react';
 
 import {
-  Alert,
   Image,
   Platform,
   Pressable,
@@ -19,15 +18,20 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import HomeUpcomingEvents from '@/components/HomeUpcomingEvents';
 import HomeGroups from '@/components/HomeGroups';
 import { listLibraryMedia, type LibraryMedia } from '@/services/demo-api';
+import { useAppTheme } from '@/theme/AppTheme';
 
 function HomeMediaPreview({ item }: { item: LibraryMedia | null }) {
+  const { colors } = useAppTheme();
+  const styles = createStyles(colors);
   const player = useVideoPlayer(item?.kind === 'video' ? item.uri : '', instance => { instance.loop = true; instance.muted = true; instance.play(); });
-  if (!item) return <View style={styles.mediaEmpty}><Ionicons name="images-outline" size={25} color="#AAB0C0" /><Text style={styles.mediaEmptyText}>No media yet</Text></View>;
+  if (!item) return <View style={styles.mediaEmpty}><Ionicons name="images-outline" size={25} color={colors.mutedText} /><Text style={styles.mediaEmptyText}>No media yet</Text></View>;
   if (item.kind === 'photo') return <Image source={{ uri: item.uri }} style={styles.latestMedia} resizeMode="cover" />;
   return <VideoView pointerEvents="none" player={player} style={styles.latestMedia} contentFit="cover" nativeControls={false} />;
 }
 
 export default function HomeScreen() {
+  const { colors } = useAppTheme();
+  const styles = createStyles(colors);
   const [groupActions, setGroupActions] = useState(false);
   const [latestMedia, setLatestMedia] = useState<LibraryMedia | null>(null);
   useEffect(() => { void listLibraryMedia().then(items => setLatestMedia(items[0] ?? null)).catch(() => setLatestMedia(null)); }, []);
@@ -45,30 +49,10 @@ export default function HomeScreen() {
 
           <Image
             source={require('../../assets/images/timecapsule-logo.png')}
-            style={styles.appLogo}
+            style={[styles.appLogo, { tintColor: colors.logoTint }]}
             resizeMode="contain"
             accessibilityLabel="TimeCapsule"
           />
-
-          <View style={styles.headerActions}>
-          <Pressable
-            style={styles.notificationButton}
-            accessibilityRole="button"
-            accessibilityLabel="Notifications"
-            onPress={() =>
-              Alert.alert(
-                'Notifications',
-                'Your notifications will appear here.'
-              )
-            }
-          >
-            <Ionicons
-              name="notifications-outline"
-              size={27}
-              color="#262D42"
-            />
-          </Pressable>
-          </View>
 
         </View>
 
@@ -83,7 +67,7 @@ export default function HomeScreen() {
         >
           <HomeMediaPreview item={latestMedia} />
           <View style={styles.mediaCardText}><Text style={styles.mediaTitle}>{latestMedia ? 'Latest media' : 'Photo Library'}</Text><Text style={styles.mediaSubtitle}>{latestMedia ? new Date(latestMedia.capturedAt).toLocaleDateString() : 'Upload photos and videos'}</Text></View>
-          <Ionicons name="chevron-forward" size={21} color="#858B9B" />
+          <Ionicons name="chevron-forward" size={21} color={colors.mutedText} />
         </Pressable>
 
         <HomeGroups open={groupActions} onOpen={() => setGroupActions(true)} onClose={() => setGroupActions(false)} />
@@ -98,7 +82,7 @@ export default function HomeScreen() {
             <Ionicons
               name="footsteps-outline"
               size={24}
-              color="#465FA5"
+              color={colors.primary}
             />
 
             <Text style={styles.stepsTitle}>
@@ -203,10 +187,10 @@ export default function HomeScreen() {
   );
 }
 
-const styles = StyleSheet.create({
+function createStyles(colors: ReturnType<typeof useAppTheme>['colors']) { return StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#F7F6F2',
+    backgroundColor: colors.background,
   },
 
   scrollArea: {
@@ -236,7 +220,7 @@ const styles = StyleSheet.create({
       default: 'serif',
     }),
     fontWeight: Platform.OS === 'ios' ? 'normal' : 'bold',
-    color: '#262D42',
+    color: colors.text,
     letterSpacing: -1,
     flexShrink: 1,
   },
@@ -245,30 +229,20 @@ const styles = StyleSheet.create({
     height: 64,
   },
 
-  notificationButton: {
-    width: 44,
-    height: 44,
-    borderRadius: 22,
-    backgroundColor: '#E9EBF3',
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  headerActions: { flexDirection: 'row', gap: 8 },
-
   mediaCard: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 13,
-    backgroundColor: '#FFFFFF',
+    backgroundColor: colors.surface,
     borderRadius: 20,
     padding: 12,
     marginBottom: 16,
   },
-  latestMedia: { width: 58, height: 58, borderRadius: 14, backgroundColor: '#DDE0E8' }, mediaEmpty: { width: 58, height: 58, borderRadius: 14, backgroundColor: '#E9EBF3', alignItems: 'center', justifyContent: 'center' }, mediaEmptyText: { color: '#858B9B', fontSize: 9, marginTop: 2 }, mediaCardText: { flex: 1, gap: 4 }, mediaTitle: { fontSize: 17, fontWeight: '700', color: '#262D42' }, mediaSubtitle: { fontSize: 12, color: '#777D8C' },
+  latestMedia: { width: 58, height: 58, borderRadius: 14, backgroundColor: colors.surfaceMuted }, mediaEmpty: { width: 58, height: 58, borderRadius: 14, backgroundColor: colors.iconBackground, alignItems: 'center', justifyContent: 'center' }, mediaEmptyText: { color: colors.mutedText, fontSize: 9, marginTop: 2 }, mediaCardText: { flex: 1, gap: 4 }, mediaTitle: { fontSize: 17, fontWeight: '700', color: colors.text }, mediaSubtitle: { fontSize: 12, color: colors.mutedText },
 
   // STEPS CARD
   stepsCard: {
-    backgroundColor: '#FFFFFF',
+    backgroundColor: colors.surface,
     borderRadius: 18,
     padding: 20,
   },
@@ -282,7 +256,7 @@ const styles = StyleSheet.create({
   stepsTitle: {
     fontSize: 18,
     fontWeight: 'bold',
-    color: '#262D42',
+    color: colors.text,
   },
 
   stepsData: {
@@ -295,30 +269,30 @@ const styles = StyleSheet.create({
   stepsNumber: {
     fontSize: 36,
     fontWeight: 'bold',
-    color: '#262D42',
+    color: colors.text,
   },
 
   stepsLabel: {
     fontSize: 14,
-    color: '#777D8C',
+    color: colors.mutedText,
   },
 
   sampleText: {
     fontSize: 11,
-    color: '#9296A3',
+    color: colors.mutedText,
     marginTop: 10,
   },
 
   // BOTTOM NAVIGATION
   bottomNav: {
     height: 68,
-    backgroundColor: '#FFFFFF',
+    backgroundColor: colors.surface,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-around',
     paddingHorizontal: 8,
     borderTopWidth: 1,
-    borderTopColor: '#EEEEEE',
+    borderTopColor: colors.border,
   },
 
   navButton: {
@@ -332,4 +306,4 @@ const styles = StyleSheet.create({
   activeNavButton: {
     backgroundColor: '#E9EBF3',
   },
-});
+}); }

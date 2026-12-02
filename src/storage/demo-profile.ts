@@ -41,7 +41,13 @@ async function storeProfile(profile: DemoProfile, expectedId?: string): Promise<
 async function savePhoto(profile: DemoProfile, uri: string | null): Promise<DemoProfile> {
   if (!uri) return normalizeProfile(await demoRequest<DemoProfile>('/profiles/me/photo', { method: 'DELETE', userId: profile.id }));
   const form = new FormData();
-  form.append('file', new File(uri));
+  if (Platform.OS === 'web') {
+    const response = await globalThis.fetch(uri);
+    const blob = await response.blob();
+    form.append('file', blob, `profile-${Date.now()}.jpg`);
+  } else {
+    form.append('file', new File(uri));
+  }
   return normalizeProfile(await demoRequest<DemoProfile>('/profiles/me/photo', { method: 'PUT', body: form, userId: profile.id }));
 }
 

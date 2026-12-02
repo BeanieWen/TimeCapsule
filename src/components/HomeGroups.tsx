@@ -8,8 +8,11 @@ import VlogPill from '@/components/VlogPill';
 import { useDemoGroups } from '@/hooks/use-demo-groups';
 import { createGroup, inviteToGroup, joinGroup } from '@/services/demo-api';
 import { ensureDemoProfile } from '@/storage/demo-profile';
+import { useAppTheme } from '@/theme/AppTheme';
 
 export default function HomeGroups({ open, onClose, onOpen }: { open: boolean; onClose: () => void; onOpen: () => void }) {
+  const { colors } = useAppTheme();
+  const styles = createStyles(colors);
   const { groups, error, refresh } = useDemoGroups();
   const [mode, setMode] = useState<'options' | 'create' | 'join' | 'invite'>('options');
   const [name, setName] = useState('');
@@ -120,15 +123,15 @@ export default function HomeGroups({ open, onClose, onOpen }: { open: boolean; o
     </>
   );
 }
-const styles = StyleSheet.create({
-  groupsCell: { backgroundColor: '#FFFFFF', borderRadius: 20, padding: 18, marginBottom: 16 }, groupsHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 8 }, groupsTitleRow: { flexDirection: 'row', alignItems: 'center', gap: 10 }, groupsTitle: { fontSize: 19, fontWeight: '700', color: '#262D42' }, addGroupButton: { width: 40, height: 40, borderRadius: 20, backgroundColor: '#E9EBF3', alignItems: 'center', justifyContent: 'center' }, groupRow: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 62, borderTopWidth: 1, borderTopColor: '#EFF0F4', paddingVertical: 9 }, noGroupRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', borderTopWidth: 1, borderTopColor: '#EFF0F4', paddingTop: 14 }, noGroupText: { flexDirection: 'row', alignItems: 'center', gap: 10 }, noGroupLabel: { color: '#777D8C', fontSize: 15 }, inlineAddButton: { width: 38, height: 38, borderRadius: 19, backgroundColor: '#E9EBF3', alignItems: 'center', justifyContent: 'center' },
-  avatars: { flexDirection: 'row', minWidth: 40 }, groupText: { flex: 1, gap: 3 }, name: { fontSize: 16, fontWeight: '600', color: '#262D42' }, small: { fontSize: 12, color: '#777D8C' },
+function createStyles(colors: ReturnType<typeof useAppTheme>['colors']) { return StyleSheet.create({
+  groupsCell: { backgroundColor: colors.surface, borderRadius: 20, padding: 18, marginBottom: 16 }, groupsHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 8 }, groupsTitleRow: { flexDirection: 'row', alignItems: 'center', gap: 10 }, groupsTitle: { fontSize: 19, fontWeight: '700', color: colors.text }, addGroupButton: { width: 40, height: 40, borderRadius: 20, backgroundColor: colors.iconBackground, alignItems: 'center', justifyContent: 'center' }, groupRow: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 62, borderTopWidth: 1, borderTopColor: colors.border, paddingVertical: 9 }, noGroupRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', borderTopWidth: 1, borderTopColor: colors.border, paddingTop: 14 }, noGroupText: { flexDirection: 'row', alignItems: 'center', gap: 10 }, noGroupLabel: { color: colors.mutedText, fontSize: 15 }, inlineAddButton: { width: 38, height: 38, borderRadius: 19, backgroundColor: colors.iconBackground, alignItems: 'center', justifyContent: 'center' },
+  avatars: { flexDirection: 'row', minWidth: 40 }, groupText: { flex: 1, gap: 3 }, name: { fontSize: 16, fontWeight: '600', color: colors.text }, small: { fontSize: 12, color: colors.mutedText },
   overlay: { flex: 1, justifyContent: 'flex-end', backgroundColor: 'rgba(0,0,0,0.3)' }, sheet: { maxHeight: '85%', minHeight: 350, borderTopLeftRadius: 28, borderTopRightRadius: 28, backgroundColor: '#F7F6F2', paddingBottom: 35 },
   header: { flexDirection: 'row', justifyContent: 'space-between', paddingHorizontal: 12, paddingTop: 10 }, button: { minWidth: 60, minHeight: 44, paddingHorizontal: 10, alignItems: 'center', justifyContent: 'center' },
-  sheetContent: { paddingHorizontal: 24, paddingBottom: 24, gap: 15 }, titleRow: { flexDirection: 'row', alignItems: 'center', gap: 14, marginVertical: 12 }, title: { fontSize: 24, fontWeight: 'bold', color: '#262D42' },
-  label: { color: '#777D8C', fontSize: 14 }, input: { padding: 16, borderRadius: 14, backgroundColor: '#FFFFFF', color: '#262D42', fontSize: 17 },
-  multiline: { minHeight: 86, textAlignVertical: 'top' }, codeBox: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', padding: 18, borderRadius: 14, backgroundColor: '#E9EBF3' }, code: { color: '#262D42', fontSize: 28, fontWeight: 'bold', letterSpacing: 4 },
+  sheetContent: { paddingHorizontal: 24, paddingBottom: 24, gap: 15 }, titleRow: { flexDirection: 'row', alignItems: 'center', gap: 14, marginVertical: 12 }, title: { fontSize: 24, fontWeight: 'bold', color: colors.text },
+  label: { color: colors.mutedText, fontSize: 14 }, input: { padding: 16, borderRadius: 14, backgroundColor: colors.surface, color: colors.text, fontSize: 17 },
+  multiline: { minHeight: 86, textAlignVertical: 'top' }, codeBox: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', padding: 18, borderRadius: 14, backgroundColor: colors.iconBackground }, code: { color: colors.text, fontSize: 28, fontWeight: 'bold', letterSpacing: 4 },
   primaryButton: { alignItems: 'center', padding: 16, borderRadius: 14, backgroundColor: '#465FA5' }, primaryText: { color: '#FFFFFF', fontSize: 16, fontWeight: '700' }, doneButton: { alignItems: 'center', padding: 10 }, status: { color: '#465FA5', fontSize: 14, lineHeight: 20 },
-  option: { flexDirection: 'row', alignItems: 'center', gap: 14, minHeight: 64, padding: 12, backgroundColor: '#FFFFFF', borderRadius: 15 }, optionText: { flex: 1, fontSize: 17, color: '#262D42' }, hash: { width: 25, textAlign: 'center', fontSize: 25, color: '#465FA5' },
-  link: { color: '#465FA5', fontSize: 16, fontWeight: '600' }, errorBox: { padding: 12, gap: 8, marginBottom: 12 }, error: { color: '#B5414E', fontSize: 13, lineHeight: 19 },
-});
+  option: { flexDirection: 'row', alignItems: 'center', gap: 14, minHeight: 64, padding: 12, backgroundColor: colors.surface, borderRadius: 15 }, optionText: { flex: 1, fontSize: 17, color: colors.text }, hash: { width: 25, textAlign: 'center', fontSize: 25, color: colors.primary },
+  link: { color: colors.primary, fontSize: 16, fontWeight: '600' }, errorBox: { padding: 12, gap: 8, marginBottom: 12 }, error: { color: colors.danger, fontSize: 13, lineHeight: 19 },
+}); }
