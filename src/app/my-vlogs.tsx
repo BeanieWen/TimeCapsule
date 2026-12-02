@@ -19,7 +19,12 @@ function VlogVideo({ uri }: { uri: string }) {
     instance.loop = true;
     instance.play();
   });
-  return <VideoView player={player} style={styles.video} contentFit="contain" nativeControls />;
+  return <View style={styles.videoWrap}>
+    <VideoView player={player} style={styles.video} contentFit="contain" nativeControls />
+    <Pressable style={styles.replayOverlay} onPress={() => { player.currentTime = 0; player.play(); }} accessibilityRole="button" accessibilityLabel="Replay vlog">
+      <Ionicons name="refresh" size={22} color="#FFFFFF" />
+    </Pressable>
+  </View>;
 }
 
 export default function MyVlogsScreen() {
@@ -133,7 +138,8 @@ export default function MyVlogsScreen() {
   }, [selectedDay, toastAnimation, toastOpacity]);
 
   const panResponder = useMemo(() => PanResponder.create({
-    onStartShouldSetPanResponder: event => !mutating && !editor && event.nativeEvent.touches.length === 1,
+    onStartShouldSetPanResponder: () => false,
+    onMoveShouldSetPanResponder: (_, gesture) => !mutating && !editor && Math.abs(gesture.dx) > 10 && Math.abs(gesture.dx) > Math.abs(gesture.dy) * 1.2,
     onPanResponderRelease: (event, gesture) => {
       const action = vlogGesture(gesture.dx, gesture.dy, event.nativeEvent.locationX, stageWidth);
       if (action?.kind === 'day') changeDay(action.direction);
@@ -160,7 +166,6 @@ export default function MyVlogsScreen() {
 
       <View
         {...panResponder.panHandlers}
-        pointerEvents="box-only"
         style={styles.stage}
         onLayout={event => setStageWidth(event.nativeEvent.layout.width)}
         accessible
@@ -187,7 +192,10 @@ export default function MyVlogsScreen() {
             <View key={hour.hour} style={[styles.counterDot, dotIndex === index && styles.activeCounterDot]} />
           ))}
         </View>
-        <View style={styles.card}>
+        <Pressable style={styles.card} onPress={event => {
+          if (!post || editor) return;
+          changeHour(event.nativeEvent.locationX < stageWidth / 2 ? -1 : 1);
+        }} accessibilityRole="button" accessibilityLabel={post ? 'Vlog. Tap left or right to browse recorded hours.' : 'No vlog for this hour.'}>
           <View style={styles.profileRow}>
             <ProfileAvatar uri={profile.photoUri} size={42} />
             <Text style={styles.name} numberOfLines={1}>{profile.name}</Text>
@@ -202,7 +210,7 @@ export default function MyVlogsScreen() {
               </View>
             )}
           </View>
-        </View>
+        </Pressable>
       </View>
 
       <View style={styles.footer}>
@@ -271,6 +279,8 @@ const styles = StyleSheet.create({
   currentEmptyFrame: { backgroundColor: '#CDD0D8', alignItems: 'center', justifyContent: 'center' },
   blankClock: { fontSize: 24, color: 'rgba(38,45,66,0.36)', fontWeight: '500' },
   video: { width: '100%', height: '100%' },
+  videoWrap: StyleSheet.absoluteFill,
+  replayOverlay: { position: 'absolute', right: 12, bottom: 12, width: 42, height: 42, borderRadius: 21, backgroundColor: 'rgba(38,45,66,0.78)', alignItems: 'center', justifyContent: 'center' },
   annotations: { position: 'absolute', top: 0, bottom: 0, left: 0, right: 0, alignItems: 'center', justifyContent: 'center', gap: 6 },
   clock: { color: '#FFFFFF', fontSize: 19, fontWeight: 'bold', textShadowColor: '#000000', textShadowRadius: 7 },
   caption: { color: '#FFFFFF', fontSize: 14, textAlign: 'center', paddingHorizontal: 20, textShadowColor: '#000000', textShadowRadius: 7 },

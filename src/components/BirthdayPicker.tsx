@@ -26,7 +26,10 @@ export default function BirthdayPicker({ value, onChange }: { value: string; onC
         value={selected}
         maximumDate={today}
         mode="date"
-        display={Platform.OS === 'ios' ? 'spinner' : 'default'}
+        // iOS ignores presentation="dialog" and renders spinner inline. The
+        // compact control keeps the birthday field inside the profile modal
+        // and opens the date calendar separately when tapped.
+        display={Platform.OS === 'ios' ? 'compact' : 'default'}
         presentation="dialog"
         themeVariant={colors.background === '#151825' ? 'dark' : 'light'}
         accentColor={colors.primary}

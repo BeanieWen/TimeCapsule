@@ -59,6 +59,7 @@ export default function VlogReviewScreen() {
   const [saving, setSaving] = useState(false);
   const [showCancelChoiceModal, setShowCancelChoiceModal] = useState(showCancelChoice === '1');
   const savingRef = useRef(false);
+  const uploadRequestedRef = useRef(false);
   const [attempt, setAttempt] = useState(0);
   const [processed, setProcessed] = useState<{ source?: string; attempt?: number; uri?: string; error?: string }>({});
   const currentResult = processed.source === uri && processed.attempt === attempt;
@@ -95,6 +96,14 @@ export default function VlogReviewScreen() {
       if (temporaryUri) deleteTemporaryVideo(temporaryUri);
     };
   }, [uri, attempt]);
+
+  // If the user tapped Upload while the clip was still being prepared, finish
+  // the upload automatically as soon as the processed file becomes available.
+  useEffect(() => {
+    if (!processedUri || !uploadRequestedRef.current || savingRef.current) return;
+    uploadRequestedRef.current = false;
+    void addToVlog();
+  }, [processedUri]);
 
   async function addToVlog() {
     if (!processedUri || !capturedAt || savingRef.current) return;
@@ -208,7 +217,11 @@ export default function VlogReviewScreen() {
           <View style={styles.choiceCard} accessibilityViewIsModal>
             <Text style={styles.choiceTitle}>What would you like to do?</Text>
             <Text style={styles.choiceText}>You can discard this recording or upload it to your vlog.</Text>
-              <Pressable disabled={saving} style={styles.uploadChoice} onPress={() => { setShowCancelChoiceModal(false); void addToVlog(); }} accessibilityRole="button">
+              <Pressable disabled={saving} style={styles.uploadChoice} onPress={() => {
+                setShowCancelChoiceModal(false);
+                if (canSave) void addToVlog();
+                else uploadRequestedRef.current = true;
+              }} accessibilityRole="button">
               <Text style={styles.uploadChoiceText}>{canSave ? 'Upload clip' : 'Preparing clip…'}</Text>
             </Pressable>
             <Pressable disabled={saving} style={styles.discardChoice} onPress={discardClip} accessibilityRole="button">
