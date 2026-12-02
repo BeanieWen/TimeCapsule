@@ -21,7 +21,7 @@ function GroupMediaViewer({ post, onClose }: { post: SavedVlog; onClose: () => v
     <Pressable style={styles.viewerClose} onPress={onClose} accessibilityRole="button" accessibilityLabel="Close media viewer"><Ionicons name="close" size={30} color="#FFFFFF" /></Pressable>
     <VideoView player={player} style={styles.viewerVideo} contentFit="contain" nativeControls />
     <Text style={styles.viewerCaption}>{post.author}{post.caption ? ` · ${post.caption}` : ''}</Text>
-    <Pressable style={styles.replayButton} onPress={() => { player.currentTime = 0; player.play(); }} accessibilityRole="button" accessibilityLabel="Replay group vlog"><Ionicons name="refresh" size={19} color="#FFFFFF" /><Text style={styles.replayText}>Replay</Text></Pressable>
+    <Pressable style={styles.replayButton} onPress={() => { player.seekBy(-player.currentTime); player.play(); }} accessibilityRole="button" accessibilityLabel="Replay group vlog"><Ionicons name="refresh" size={19} color="#FFFFFF" /><Text style={styles.replayText}>Replay</Text></Pressable>
   </View>;
 }
 

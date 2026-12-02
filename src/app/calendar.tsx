@@ -1,7 +1,7 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useFocusEffect } from 'expo-router';
 import { useCallback, useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, Alert, FlatList, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Alert, FlatList, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import CalendarEventEditor from '@/components/CalendarEventEditor';
 import MonthCalendar from '@/components/MonthCalendar';
@@ -9,8 +9,11 @@ import { useFocusedClock } from '@/hooks/use-focused-clock';
 import { addCalendarEvent, deleteCalendarEvent, loadCalendarEvents, updateCalendarEvent } from '@/storage/calendar';
 import type { CalendarEvent } from '@/types/calendar';
 import { calendarDay, calendarEventRange, calendarMonth, upcomingCalendarEvents } from '@/utils/calendar';
+import { useAppTheme } from '@/theme/AppTheme';
 
 export default function CalendarScreen() {
+  const { colors } = useAppTheme();
+  const styles = createStyles(colors);
   const now = useFocusedClock();
   const [events, setEvents] = useState<CalendarEvent[]>([]);
   const [month, setMonth] = useState(() => calendarMonth(Date.now()));
@@ -45,6 +48,11 @@ export default function CalendarScreen() {
 
   function showEvent(event: CalendarEvent) {
     if (deleting) return;
+    if (Platform.OS === 'web') {
+      const details = `${calendarEventRange(event)}${event.location ? `\n${event.location}` : ''}${event.note ? `\n\nNote\n${event.note}` : ''}`;
+      if (globalThis.confirm(`Delete “${event.title}”?\n\n${details}`)) void removeEvent(event.id);
+      return;
+    }
     Alert.alert(event.title, `${calendarEventRange(event)}${event.location ? `\n${event.location}` : ''}${event.note ? `\n\nNote\n${event.note}` : ''}`, [
       { text: 'Edit', onPress: () => setEditing(event) },
       { text: 'Delete', style: 'destructive', onPress: () => confirmDelete(event) },
@@ -53,6 +61,10 @@ export default function CalendarScreen() {
   }
 
   function confirmDelete(event: CalendarEvent) {
+    if (Platform.OS === 'web') {
+      if (globalThis.confirm(`Delete “${event.title}” from your calendar?`)) void removeEvent(event.id);
+      return;
+    }
     Alert.alert('Delete event?', `Delete “${event.title}” from your calendar?`, [
       { text: 'Cancel', style: 'cancel' },
       { text: 'Delete', style: 'destructive', onPress: () => { void removeEvent(event.id); } },
@@ -114,17 +126,17 @@ export default function CalendarScreen() {
   );
 }
 
-const styles = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: '#F7F6F2' }, content: { padding: 16, paddingBottom: 20 },
-  sectionTitle: { fontSize: 20, fontWeight: '600', color: '#262D42', marginTop: 8, marginBottom: 14 },
+function createStyles(colors: ReturnType<typeof useAppTheme>['colors']) { return StyleSheet.create({
+  screen: { flex: 1, backgroundColor: colors.background }, content: { padding: 16, paddingBottom: 20 },
+  sectionTitle: { fontSize: 20, fontWeight: '600', color: colors.text, marginTop: 8, marginBottom: 14 },
   upcomingList: { gap: 12, paddingBottom: 12, minHeight: 90 },
-  eventCard: { width: 265, padding: 18, borderRadius: 18, backgroundColor: '#FFFFFF', borderLeftWidth: 5, gap: 8 },
-  eventTitle: { fontSize: 17, fontWeight: '600', color: '#262D42' }, eventDate: { fontSize: 13, lineHeight: 19, color: '#677087' },
-  location: { fontSize: 12, color: '#777D8C' }, sample: { fontSize: 10, fontWeight: '600', letterSpacing: 1, color: '#777D8C' },
-  status: { paddingVertical: 18, alignItems: 'center', gap: 8 }, statusText: { color: '#777D8C', fontSize: 14, paddingVertical: 12 },
+  eventCard: { width: 265, padding: 18, borderRadius: 18, backgroundColor: colors.surface, borderLeftWidth: 5, gap: 8 },
+  eventTitle: { fontSize: 17, fontWeight: '600', color: colors.text }, eventDate: { fontSize: 13, lineHeight: 19, color: colors.mutedText },
+  location: { fontSize: 12, color: colors.mutedText }, sample: { fontSize: 10, fontWeight: '600', letterSpacing: 1, color: colors.mutedText },
+  status: { paddingVertical: 18, alignItems: 'center', gap: 8 }, statusText: { color: colors.mutedText, fontSize: 14, paddingVertical: 12 },
   monthHeader: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', marginTop: 20, marginBottom: 12, gap: 4 },
-  monthTitle: { fontSize: 19, fontWeight: '600', color: '#262D42' }, monthActions: { flexDirection: 'row', alignItems: 'center' },
+  monthTitle: { fontSize: 19, fontWeight: '600', color: colors.text }, monthActions: { flexDirection: 'row', alignItems: 'center' },
   navButton: { minWidth: 38, minHeight: 44, paddingHorizontal: 5, alignItems: 'center', justifyContent: 'center' },
-  link: { fontSize: 13, fontWeight: '600', color: '#465FA5' }, footer: { paddingHorizontal: 20, paddingVertical: 12, alignItems: 'flex-end' },
-  addButton: { width: 58, height: 58, borderRadius: 22, backgroundColor: '#465FA5', alignItems: 'center', justifyContent: 'center' }, disabled: { opacity: 0.4 },
-});
+  link: { fontSize: 13, fontWeight: '600', color: colors.primary }, footer: { paddingHorizontal: 20, paddingVertical: 12, alignItems: 'flex-end' },
+  addButton: { width: 58, height: 58, borderRadius: 22, backgroundColor: colors.primary, alignItems: 'center', justifyContent: 'center' }, disabled: { opacity: 0.4 },
+}); }

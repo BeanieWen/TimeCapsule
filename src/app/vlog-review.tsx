@@ -57,9 +57,9 @@ export default function VlogReviewScreen() {
   // Snapshot the checked destinations at save time. The backend uses this
   // exact list to create the shared group links in the same transaction as
   // the personal vlog upload.
-  const checkedGroupIds = [...new Set(selectedGroups.filter(id => groups.some(group => group.id === id)))];
+  const checkedGroupIds = [...new Set(selectedGroups.filter(id => id === groupId || groups.some(group => group.id === id)))];
   const availableGroups = checkedGroupIds;
-  const canSave = Boolean(processedUri && capturedAt && !saving && groupsLoaded);
+  const canSave = Boolean(processedUri && capturedAt && !saving && (groupsLoaded || groupId));
 
   useEffect(() => {
     if (!uri) return;

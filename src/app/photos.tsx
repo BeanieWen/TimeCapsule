@@ -1,21 +1,27 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import * as ImagePicker from 'expo-image-picker';
 import { useVideoPlayer, VideoView } from 'expo-video';
-import { useCallback, useEffect, useState } from 'react';
+import { useFocusEffect } from 'expo-router';
+import { useCallback, useState } from 'react';
 import { ActivityIndicator, Alert, Image, Pressable, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { deleteLibraryMedia, listLibraryMedia, uploadLibraryMedia, type LibraryMedia } from '@/services/demo-api';
+import { useAppTheme } from '@/theme/AppTheme';
 
 function LibraryVideo({ uri }: { uri: string }) {
+  const { colors } = useAppTheme();
+  const styles = createStyles(colors);
   const player = useVideoPlayer(uri, instance => { instance.loop = true; instance.muted = true; instance.play(); });
   return <VideoView pointerEvents="none" player={player} style={styles.media} contentFit="cover" nativeControls={false} />;
 }
 
 function VideoViewer({ uri }: { uri: string }) {
+  const { colors } = useAppTheme();
+  const styles = createStyles(colors);
   const player = useVideoPlayer(uri, instance => { instance.loop = false; instance.muted = false; });
   return <>
     <VideoView player={player} style={styles.viewerMedia} contentFit="contain" nativeControls />
-    <Pressable style={styles.replayButton} onPress={() => { player.currentTime = 0; player.play(); }} accessibilityRole="button" accessibilityLabel="Replay video">
+    <Pressable style={styles.replayButton} onPress={() => { player.seekBy(-player.currentTime); player.play(); }} accessibilityRole="button" accessibilityLabel="Replay video">
       <Ionicons name="refresh" size={19} color="#FFFFFF" />
       <Text style={styles.replayText}>Replay</Text>
     </Pressable>
@@ -23,13 +29,15 @@ function VideoViewer({ uri }: { uri: string }) {
 }
 
 export default function PhotosScreen() {
+  const { colors } = useAppTheme();
+  const styles = createStyles(colors);
   const [items, setItems] = useState<LibraryMedia[]>([]);
   const [loading, setLoading] = useState(true);
   const [uploading, setUploading] = useState(false);
   const [error, setError] = useState('');
   const [selected, setSelected] = useState<LibraryMedia | null>(null);
   const load = useCallback(async () => { setLoading(true); setError(''); try { setItems(await listLibraryMedia()); } catch (reason) { setError(reason instanceof Error ? reason.message : 'Unable to load your library.'); } finally { setLoading(false); } }, []);
-  useEffect(() => { void load(); }, [load]);
+  useFocusEffect(useCallback(() => { void load(); }, [load]));
 
   async function pickMedia() {
     const permission = await ImagePicker.requestMediaLibraryPermissionsAsync();
@@ -57,6 +65,6 @@ export default function PhotosScreen() {
   </SafeAreaView>;
 }
 
-const styles = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: '#F7F6F2', padding: 18 }, header: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 18 }, title: { fontSize: 27, fontWeight: '700', color: '#262D42' }, subtitle: { color: '#777D8C', marginTop: 4 }, uploadButton: { width: 48, height: 48, borderRadius: 16, backgroundColor: '#465FA5', alignItems: 'center', justifyContent: 'center' }, loading: { marginTop: 40 }, error: { color: '#B5414E', textAlign: 'center', marginBottom: 12 }, grid: { flexDirection: 'row', flexWrap: 'wrap', gap: 12 }, card: { width: '31.8%', minWidth: 100, backgroundColor: '#FFFFFF', borderRadius: 14, overflow: 'hidden' }, media: { width: '100%', aspectRatio: 1, backgroundColor: '#DDE0E8' }, openBadge: { position: 'absolute', right: 8, bottom: 8, width: 30, height: 30, borderRadius: 15, backgroundColor: 'rgba(38,45,66,0.75)', alignItems: 'center', justifyContent: 'center' }, cardFooter: { flexDirection: 'row', alignItems: 'center', gap: 6, padding: 8 }, date: { flex: 1, color: '#777D8C', fontSize: 11 }, empty: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 30 }, emptyTitle: { color: '#262D42', fontSize: 19, fontWeight: '600', marginTop: 14 }, emptyText: { color: '#777D8C', textAlign: 'center', marginTop: 7, lineHeight: 20 }, viewerBackdrop: { position: 'absolute', top: 0, right: 0, bottom: 0, left: 0, zIndex: 100, elevation: 100, backgroundColor: 'rgba(18,22,34,0.96)', alignItems: 'center', justifyContent: 'center', padding: 20 }, viewerClose: { position: 'absolute', top: 22, right: 22, zIndex: 2, width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(255,255,255,0.16)' }, viewerMedia: { width: '100%', height: '72%' }, replayButton: { flexDirection: 'row', alignItems: 'center', gap: 7, backgroundColor: '#465FA5', borderRadius: 12, paddingHorizontal: 15, paddingVertical: 10, marginTop: 14 }, replayText: { color: '#FFFFFF', fontWeight: '700' }, viewerCaption: { color: '#FFFFFF', textAlign: 'center', marginTop: 14, maxWidth: 600 },
-});
+function createStyles(colors: ReturnType<typeof useAppTheme>['colors']) { return StyleSheet.create({
+  screen: { flex: 1, backgroundColor: colors.background, padding: 18 }, header: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 18 }, title: { fontSize: 27, fontWeight: '700', color: colors.text }, subtitle: { color: colors.mutedText, marginTop: 4 }, uploadButton: { width: 48, height: 48, borderRadius: 16, backgroundColor: colors.primary, alignItems: 'center', justifyContent: 'center' }, loading: { marginTop: 40 }, error: { color: colors.danger, textAlign: 'center', marginBottom: 12 }, grid: { flexDirection: 'row', flexWrap: 'wrap', gap: 12 }, card: { width: '31.8%', minWidth: 100, backgroundColor: colors.surface, borderRadius: 14, overflow: 'hidden' }, media: { width: '100%', aspectRatio: 1, backgroundColor: colors.surfaceMuted }, openBadge: { position: 'absolute', right: 8, bottom: 8, width: 30, height: 30, borderRadius: 15, backgroundColor: 'rgba(38,45,66,0.75)', alignItems: 'center', justifyContent: 'center' }, cardFooter: { flexDirection: 'row', alignItems: 'center', gap: 6, padding: 8 }, date: { flex: 1, color: colors.mutedText, fontSize: 11 }, empty: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 30 }, emptyTitle: { color: colors.text, fontSize: 19, fontWeight: '600', marginTop: 14 }, emptyText: { color: colors.mutedText, textAlign: 'center', marginTop: 7, lineHeight: 20 }, viewerBackdrop: { position: 'absolute', top: 0, right: 0, bottom: 0, left: 0, zIndex: 100, elevation: 100, backgroundColor: 'rgba(18,22,34,0.96)', alignItems: 'center', justifyContent: 'center', padding: 20 }, viewerClose: { position: 'absolute', top: 22, right: 22, zIndex: 2, width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(255,255,255,0.16)' }, viewerMedia: { width: '100%', height: '72%' }, replayButton: { flexDirection: 'row', alignItems: 'center', gap: 7, backgroundColor: colors.primary, borderRadius: 12, paddingHorizontal: 15, paddingVertical: 10, marginTop: 14 }, replayText: { color: colors.primary === '#FFFFFF' ? '#262D42' : '#FFFFFF', fontWeight: '700' }, viewerCaption: { color: '#FFFFFF', textAlign: 'center', marginTop: 14, maxWidth: 600 },
+}); }

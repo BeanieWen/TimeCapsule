@@ -1,8 +1,8 @@
 
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useVideoPlayer, VideoView } from 'expo-video';
-import { router } from 'expo-router';
-import { useEffect, useState } from 'react';
+import { router, useFocusEffect } from 'expo-router';
+import { useCallback, useState } from 'react';
 
 import {
   Image,
@@ -34,7 +34,12 @@ export default function HomeScreen() {
   const styles = createStyles(colors);
   const [groupActions, setGroupActions] = useState(false);
   const [latestMedia, setLatestMedia] = useState<LibraryMedia | null>(null);
-  useEffect(() => { void listLibraryMedia().then(items => setLatestMedia(items[0] ?? null)).catch(() => setLatestMedia(null)); }, []);
+  const refreshLatestMedia = useCallback(() => {
+    void listLibraryMedia().then(items => setLatestMedia(items[0] ?? null)).catch(() => setLatestMedia(null));
+  }, []);
+  useFocusEffect(useCallback(() => {
+    refreshLatestMedia();
+  }, [refreshLatestMedia]));
   return (
     <SafeAreaView style={styles.container}>
 

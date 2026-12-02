@@ -76,7 +76,18 @@ export async function uploadLibraryMedia(uri: string, kind: 'photo' | 'video', c
 }
 
 export async function deleteLibraryMedia(id: string): Promise<void> {
-  await demoRequest(`/library/${id}`, { method: 'DELETE' });
+  const encodedId = encodeURIComponent(id);
+  try {
+    await demoRequest(`/library/${encodedId}`, { method: 'DELETE' });
+  } catch (error) {
+    // Recorded clips are returned by /library but are stored as vlogs rather
+    // than library_media rows. Fall back to the vlog endpoint for those IDs.
+    if (error instanceof DemoApiError && error.status === 404) {
+      await demoRequest(`/vlogs/${encodedId}`, { method: 'DELETE' });
+      return;
+    }
+    throw error;
+  }
 }
 
 export async function listGroups(): Promise<DemoGroup[]> {

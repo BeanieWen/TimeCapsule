@@ -24,6 +24,13 @@ const WebCameraView = forwardRef<WebCameraHandle, Props>(function WebCameraView(
   const chunksRef = useRef<Blob[]>([]);
   const stopTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const resolveRecordingRef = useRef<((result: { uri: string }) => void) | null>(null);
+  const onCameraReadyRef = useRef(onCameraReady);
+  const onMountErrorRef = useRef(onMountError);
+
+  useEffect(() => {
+    onCameraReadyRef.current = onCameraReady;
+    onMountErrorRef.current = onMountError;
+  }, [onCameraReady, onMountError]);
 
   useEffect(() => {
     let cancelled = false;
@@ -45,9 +52,9 @@ const WebCameraView = forwardRef<WebCameraHandle, Props>(function WebCameraView(
           videoRef.current.srcObject = stream;
           await videoRef.current.play();
         }
-        onCameraReady?.();
+        onCameraReadyRef.current?.();
       } catch (error) {
-        onMountError?.({ message: error instanceof Error ? error.message : 'Unable to access the camera and microphone.' });
+        onMountErrorRef.current?.({ message: error instanceof Error ? error.message : 'Unable to access the camera and microphone.' });
       }
     }
     void openCamera();

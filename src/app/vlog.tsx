@@ -287,7 +287,7 @@ export default function VlogScreen() {
             <Pressable style={styles.cancelButton} onPress={cancelRecording} accessibilityRole="button" accessibilityLabel={recording ? 'Stop recording and choose what to do' : 'Cancel recording'}>
               <Ionicons name="close" size={30} color="#FFFFFF" />
             </Pressable>
-            <View style={styles.fill} onTouchStart={handlePinchStart} onTouchMove={handlePinchMove} onTouchEnd={handlePinchEnd} onTouchCancel={handlePinchEnd}>
+          <View style={[styles.fill, Platform.OS === 'web' ? ({ touchAction: 'none' } as object) : null]} onTouchStart={handlePinchStart} onTouchMove={handlePinchMove} onTouchEnd={handlePinchEnd} onTouchCancel={handlePinchEnd}>
             {Platform.OS === 'web' ? (
               <WebCameraView
                 key={facing}
