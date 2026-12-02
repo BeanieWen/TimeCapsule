@@ -45,7 +45,7 @@ export default function VlogReviewScreen() {
   const profile = useLocalProfile();
   const { groups, error: groupError, refresh: refreshGroups, loaded: groupsLoaded } = useDemoGroups();
   const [selectedGroups, setSelectedGroups] = useState<string[]>([]);
-  const [myVlogSelected, setMyVlogSelected] = useState(false);
+  const [myVlogSelected, setMyVlogSelected] = useState(true);
   // Expo Router may reuse this screen when another recording is opened. The
   // ID must therefore be derived from the current clip, not created once for
   // the lifetime of the mounted screen. A stable hash also keeps render pure.

@@ -37,11 +37,19 @@ export default function HomeScreen() {
   const [latestMedia, setLatestMedia] = useState<LibraryMedia | null>(null);
   const [latestVlog, setLatestVlog] = useState<LibraryMedia | null>(null);
   const refreshLatestMedia = useCallback(() => {
-    void listLibraryMedia().then(items => setLatestMedia(items[0] ?? null)).catch(() => setLatestMedia(null));
+    void Promise.all([listLibraryMedia(), loadSavedVlogs()]).then(([items, vlogs]) => {
+      setLatestMedia(items[0] ?? null);
+      const latest = vlogs[0]
+        ? { id: vlogs[0].id, kind: 'video' as const, caption: vlogs[0].caption, capturedAt: vlogs[0].capturedAt, uri: vlogs[0].uri }
+        : items.find(item => item.kind === 'video') ?? null;
+      setLatestVlog(latest);
+    }).catch(() => {
+      setLatestMedia(null);
+      setLatestVlog(null);
+    });
   }, []);
   useFocusEffect(useCallback(() => {
     refreshLatestMedia();
-    void loadSavedVlogs().then(items => setLatestVlog(items[0] ? { id: items[0].id, kind: 'video', caption: items[0].caption, capturedAt: items[0].capturedAt, uri: items[0].uri } : null)).catch(() => setLatestVlog(null));
   }, [refreshLatestMedia]));
   return (
     <SafeAreaView style={styles.container}>

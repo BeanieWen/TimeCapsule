@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 from contextlib import contextmanager
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 from pathlib import Path
 from typing import Callable, Optional
 import json
@@ -23,6 +23,15 @@ class ProfileInput(BaseModel):
     name: str = Field(min_length=1, max_length=50)
     email: str = Field(min_length=3, max_length=254)
     birthday: str = ""
+
+
+def valid_birthday(value: str) -> bool:
+    if not value:
+        return True
+    try:
+        return date.fromisoformat(value) <= date.today()
+    except ValueError:
+        return False
 
 
 class LoginInput(BaseModel):
@@ -204,8 +213,8 @@ def create_demo_router(root: Path, validate_video: Callable[[Path], None]) -> AP
     @router.post("/profiles", status_code=201)
     def create_profile(body: ProfileInput):
         name, email = body.name.strip(), body.email.strip().lower()
-        if not name or not re.fullmatch(r"[^\s@]+@[^\s@]+\.[^\s@]+", email):
-            raise HTTPException(422, "Enter a name and a valid demo email.")
+        if not name or not re.fullmatch(r"[^\s@]+@[^\s@]+\.[^\s@]+", email) or not valid_birthday(body.birthday):
+            raise HTTPException(422, "Enter a name, valid demo email, and non-future birthday.")
         user_id = str(uuid.uuid4())
         with store.connect() as db:
             try:
@@ -226,8 +235,8 @@ def create_demo_router(root: Path, validate_video: Callable[[Path], None]) -> AP
     def update_profile(body: ProfileInput, x_demo_user: str = Header()):
         with store.connect() as db:
             store.user(db, x_demo_user)
-            if not body.name.strip() or not re.fullmatch(r"[^\s@]+@[^\s@]+\.[^\s@]+", body.email.strip()):
-                raise HTTPException(422, "Enter a name and valid demo email.")
+            if not body.name.strip() or not re.fullmatch(r"[^\s@]+@[^\s@]+\.[^\s@]+", body.email.strip()) or not valid_birthday(body.birthday):
+                raise HTTPException(422, "Enter a name, valid demo email, and non-future birthday.")
             try:
                 db.execute("UPDATE profiles SET name=?,email=?,birthday=? WHERE id=?", (body.name.strip(), body.email.strip().lower(), body.birthday, x_demo_user))
             except sqlite3.IntegrityError:
