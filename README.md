@@ -175,3 +175,57 @@ erase saved data:
 The backend must be running to access shared data and videos. Keep and back up
 `backend/data/` to preserve the demo. It and `.env.local` are excluded from Git;
 other people get their own empty database when they run a fresh copy.
+
+## Run the web version and add it to a phone home screen
+
+The project also exports as a responsive Progressive Web App (PWA). To run it
+locally in a desktop browser, use:
+
+```sh
+npx expo start --web
+```
+
+For a production-style web bundle, run:
+
+```sh
+npx expo export --platform web
+npx expo serve
+```
+
+For phone testing on the same Wi-Fi, start the web server on a reachable host
+or deploy the `dist/` folder to an HTTPS host. The FastAPI backend still needs
+to be running, and `.env.local` must point to the Mac's Wi-Fi IP rather than
+`localhost`.
+
+On iPhone, open the deployed HTTPS address in Safari, tap **Share**, choose
+**Add to Home Screen**, and tap **Add**. On Android, open the address in Chrome
+and choose **Add to Home screen** or **Install app**. The manifest and icon files
+in `public/` provide the standalone home-screen experience.
+
+## Deploy the web version with GitHub Pages
+
+The repository includes `.github/workflows/deploy-pages.yml`. To use it:
+
+1. Create a GitHub repository and push the contents of this project to its
+   `main` branch. The repository name becomes part of the Pages URL.
+2. In the repository, open **Settings → Pages** and set **Source** to
+   **GitHub Actions**.
+3. If the backend is hosted online, add a repository variable named
+   `EXPO_PUBLIC_API_URL` under **Settings → Secrets and variables → Actions →
+   Variables**. Set it to the public HTTPS URL of the FastAPI backend, such as
+   `https://api.example.com`. Do not use `localhost` or a private `192.168.x.x`
+   address for a public Pages deployment.
+4. Push to `main`, or manually run **Deploy TimeCapsule web app to GitHub
+   Pages** from the repository's **Actions** tab.
+
+After the workflow finishes, GitHub will show the site URL. It normally follows
+this format:
+
+```text
+https://YOUR-GITHUB-USERNAME.github.io/YOUR-REPOSITORY-NAME/
+```
+
+Open that URL in Safari on iPhone, then choose **Share → Add to Home Screen**.
+GitHub Pages hosts the web frontend only; the FastAPI backend still needs its
+own publicly reachable HTTPS hosting for account creation, groups, and shared
+data to work outside your local network.

@@ -4,7 +4,7 @@
     "slug": "timecapsule-learning",
     "version": "1.0.0",
     "orientation": "portrait",
-    "icon": "./assets/images/icon.png",
+    "icon": "./assets/images/timecapsule-icon.png",
     "scheme": "timecapsulelearning",
     "userInterfaceStyle": "automatic",
     "ios": {
@@ -27,7 +27,16 @@
     },
     "web": {
       "output": "static",
-      "favicon": "./assets/images/favicon.png"
+      "favicon": "./assets/images/favicon.png",
+      "name": "TimeCapsule",
+      "shortName": "TimeCapsule",
+      "description": "A private shared travel scrapbook for groups, photos, vlogs, and itineraries.",
+      "themeColor": "#465FA5",
+      "backgroundColor": "#F8F7F3",
+      "display": "standalone",
+      "orientation": "portrait",
+      "scope": "/",
+      "startUrl": "/"
     },
     "plugins": [
       "expo-router",

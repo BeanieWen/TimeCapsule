@@ -4,6 +4,7 @@ import { router } from 'expo-router';
 import { useState } from 'react';
 import { formatBirthdayInput } from '@/utils/birthday';
 import { loginDemoProfile, registerDemoProfile } from '@/storage/demo-profile';
+import { createFirebaseAccount, loginFirebaseAccount, loginWithGoogle } from '@/services/firebase';
 
 import {
     Alert,
@@ -45,21 +46,21 @@ export default function WelcomeScreen() {
   const [step, setStep] = useState<Step>(null);
 
   const [email, setEmail] = useState('');
-  const [code, setCode] = useState('');
   const [password, setPassword] = useState('');
   const [name, setName] = useState('');
   const [birthday, setBirthday] = useState('');
   const [photoUri, setPhotoUri] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  const [authError, setAuthError] = useState('');
 
   // Start a fresh signup
   function startSignup() {
     setEmail('');
-    setCode('');
     setPassword('');
     setName('');
     setBirthday('');
     setPhotoUri(null);
+    setAuthError('');
     setStep('email');
   }
 
@@ -72,26 +73,33 @@ export default function WelcomeScreen() {
       return;
     }
 
+    setAuthError('');
     setStep('verify');
   }
 
-  // STEP 2: Demo verification and password
-  function nextFromVerification() {
-    if (code !== '123456') {
-      Alert.alert('Invalid Code', 'Use demo code 123456.');
-      return;
-    }
-
-    if (password.length < 8) {
+  // STEP 2: Password authentication
+  function nextFromPassword() {
+    if (password.length < 8 || !/[A-Za-z]/.test(password) || !/\d/.test(password)) {
       Alert.alert(
-        'Password Too Short',
-        'Enter at least 8 characters for the demo.'
+        'Invalid Password',
+        'Use at least 8 characters with both letters and numbers.'
       );
       return;
     }
 
-    setPassword('');
-    setStep('profile');
+    setSubmitting(true);
+    void createFirebaseAccount(email, password)
+      .then(() => {
+        setPassword('');
+        setAuthError('');
+        setStep('profile');
+      })
+      .catch(error => {
+        const message = error instanceof Error ? error.message : 'Please try again.';
+        setAuthError(message);
+        Alert.alert('Could not create account', message);
+      })
+      .finally(() => setSubmitting(false));
   }
 
   // Choose profile picture
@@ -151,13 +159,37 @@ async function completeProfile() {
 
   async function login() {
     if (submitting) return;
+    if (!email.trim() || !password) {
+      Alert.alert('Email and password required', 'Enter both fields to log in.');
+      return;
+    }
     setSubmitting(true);
     try {
-      await loginDemoProfile(email);
+      await loginFirebaseAccount(email, password);
+      try { await loginDemoProfile(email); } catch { /* Profile data may be stored only in Firebase/web storage. */ }
       setStep(null);
       router.replace('/home');
-    } catch (error) { Alert.alert('Could not resume demo profile', error instanceof Error ? error.message : 'Please try again.'); }
+    } catch (error) {
+      const message = error instanceof Error ? error.message : 'Please try again.';
+      setAuthError(message);
+      Alert.alert('Could not log in', message);
+    }
     finally { setSubmitting(false); }
+  }
+
+  async function loginGoogle() {
+    if (submitting) return;
+    setSubmitting(true);
+    try {
+      const user = await loginWithGoogle();
+      if (user.email) {
+        try { await loginDemoProfile(user.email); } catch { /* Profile details can be completed later. */ }
+      }
+      setStep(null);
+      router.replace('/home');
+    } catch (error) {
+      Alert.alert('Google sign-in failed', error instanceof Error ? error.message : 'Please try again.');
+    } finally { setSubmitting(false); }
   }
 
 
@@ -193,7 +225,12 @@ async function completeProfile() {
 
       {/* WELCOME TITLE */}
       <View style={styles.hero}>
-        <Text style={styles.brand}>TimeCapsule</Text>
+        <Image
+          source={require('../../assets/images/timecapsule-logo.png')}
+          style={styles.brandLogo}
+          resizeMode="contain"
+          accessibilityLabel="TimeCapsule"
+        />
         <Text style={styles.tagline}>
           Keep the little moments.
         </Text>
@@ -282,7 +319,7 @@ async function completeProfile() {
                 </>
               )}
 
-              {/* VERIFICATION + PASSWORD */}
+              {/* PASSWORD */}
               {step === 'verify' && (
                 <>
                   <Text style={styles.stepLabel}>
@@ -290,28 +327,11 @@ async function completeProfile() {
                   </Text>
 
                   <Text style={styles.sheetTitle}>
-                    Verify your email
+                    Create a password
                   </Text>
 
                   <Text style={styles.description}>
-                    Enter your six-digit verification code.
-                  </Text>
-
-                  <Text style={styles.demoHint}>
-                    Demo code: 123456 — no email is sent.
-                  </Text>
-
-                  <TextInput
-                    style={styles.input}
-                    placeholder="6-digit code"
-                    keyboardType="number-pad"
-                    maxLength={6}
-                    value={code}
-                    onChangeText={setCode}
-                  />
-
-                  <Text style={styles.fieldLabel}>
-                    Create a password
+                    Use at least 8 characters with both letters and numbers.
                   </Text>
 
                   <TextInput
@@ -322,9 +342,12 @@ async function completeProfile() {
                     onChangeText={setPassword}
                   />
 
+                  {!!authError && <Text style={styles.authError}>{authError}</Text>}
+
                   <MainButton
-                    title="Next"
-                    onPress={nextFromVerification}
+                    title={submitting ? 'Creating...' : 'Next'}
+                    onPress={nextFromPassword}
+                    disabled={submitting}
                   />
                 </>
               )}
@@ -443,13 +466,34 @@ async function completeProfile() {
                     onChangeText={setEmail}
                   />
 
-                  <Text style={styles.stepLabel}>Demo profiles use your email to resume. No password is checked.</Text>
+                  <TextInput
+                    style={styles.input}
+                    placeholder="Password"
+                    placeholderTextColor="#626B7A"
+                    secureTextEntry
+                    value={password}
+                    onChangeText={setPassword}
+                  />
+
+                  <Text style={styles.stepLabel}>Use the password you created.</Text>
 
                   <MainButton
                     title={submitting ? 'Opening...' : 'Log In'}
                     onPress={() => { void login(); }}
                     disabled={submitting}
                   />
+
+                  {!!authError && <Text style={styles.authError}>{authError}</Text>}
+
+                  <Text style={styles.orText}>or</Text>
+
+                  <Pressable
+                    style={styles.googleButton}
+                    disabled={submitting}
+                    onPress={() => { void loginGoogle(); }}
+                  >
+                    <Text style={styles.googleButtonText}>Continue with Google</Text>
+                  </Pressable>
                 </>
               )}
 
@@ -529,6 +573,10 @@ const styles = StyleSheet.create({
     }),
     color: '#262D42',
     letterSpacing: -1,
+  },
+  brandLogo: {
+    width: 310,
+    height: 165,
   },
   tagline: {
     marginTop: 12,
@@ -611,6 +659,31 @@ const styles = StyleSheet.create({
     color: '#465FA5',
     fontSize: 13,
     marginBottom: 12,
+  },
+  authError: {
+    color: '#B5414E',
+    fontSize: 14,
+    lineHeight: 20,
+    marginBottom: 12,
+  },
+  orText: {
+    color: '#777D8C',
+    textAlign: 'center',
+    marginVertical: 12,
+  },
+  googleButton: {
+    minHeight: 54,
+    borderRadius: 14,
+    borderWidth: 1,
+    borderColor: '#B8BECA',
+    backgroundColor: '#FFFFFF',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  googleButtonText: {
+    color: '#262D42',
+    fontSize: 16,
+    fontWeight: '600',
   },
   fieldLabel: {
     color: '#262D42',
