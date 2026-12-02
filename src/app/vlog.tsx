@@ -194,10 +194,14 @@ export default function VlogScreen() {
   function stopCapture() {
     if (!recording || !cameraRef.current) return;
     cameraRef.current.stopRecording();
+    // Resolve the recording flow before stopping the visual timer. Calling
+    // animation.stop() first invokes its callback with finished=false, which
+    // used to make manual stops return without opening the review screen.
+    const resolveFill = fillResolveRef.current;
+    fillResolveRef.current = null;
+    resolveFill?.(true);
     fillAnimationRef.current?.stop();
     fillAnimationRef.current = null;
-    fillResolveRef.current?.(true);
-    fillResolveRef.current = null;
   }
 
   function cancelRecording() {
