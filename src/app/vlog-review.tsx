@@ -60,7 +60,10 @@ export default function VlogReviewScreen() {
   // the personal vlog upload.
   const checkedGroupIds = [...new Set(selectedGroups.filter(id => id === requestedGroupId || groups.some(group => group.id === id)))];
   const availableGroups = checkedGroupIds;
-  const canSave = Boolean(processedUri && capturedAt && !saving && (groupsLoaded || requestedGroupId));
+  // Adding to My vlog must remain available even if the optional groups
+  // request is slow or failed. A group recording keeps its requested group ID
+  // in checkedGroupIds, and the backend validates membership during upload.
+  const canSave = Boolean(processedUri && capturedAt && !saving);
 
   useEffect(() => {
     if (!uri) return;
