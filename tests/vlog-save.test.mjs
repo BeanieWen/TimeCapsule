@@ -23,12 +23,12 @@ function memoryStore(initial = []) {
   };
 }
 
-test('a second Add in the same hour is rejected before creating a retained file', async () => {
+test('multiple clips in the same hour are retained', async () => {
   const store = memoryStore();
   assert.equal((await store.add(clip('first', '2026-10-19T13:01:00-07:00'))).saved, true);
-  assert.equal((await store.add(clip('second', '2026-10-19T13:59:59-07:00'))).saved, false);
-  assert.equal(store.retained(), 1);
-  assert.deepEqual(store.posts().map(post => post.id), ['first']);
+  assert.equal((await store.add(clip('second', '2026-10-19T13:59:59-07:00'))).saved, true);
+  assert.equal(store.retained(), 2);
+  assert.deepEqual(store.posts().map(post => post.id), ['second', 'first']);
 });
 
 test('the next hour and the same hour on a different day remain available', async () => {
@@ -38,25 +38,37 @@ test('the next hour and the same hour on a different day remain available', asyn
   assert.equal(store.posts().length, 3);
 });
 
-test('old group-tagged clips count toward the personal hourly limit', async () => {
+test('old group-tagged clips count toward the four daily personal slots', async () => {
   const store = memoryStore([clip('legacy', '2026-10-19T13:05:00-07:00', { groupId: 'weekend' })]);
-  assert.equal((await store.add(clip('personal', '2026-10-19T13:30:00-07:00'))).saved, false);
-  assert.equal(store.retained(), 0);
-  assert.equal(store.posts()[0].id, 'legacy');
+  assert.equal((await store.add(clip('personal', '2026-10-19T13:30:00-07:00'))).saved, true);
+  assert.equal(store.retained(), 1);
+  assert.deepEqual(store.posts().map(post => post.id), ['personal', 'legacy']);
 });
 
-test('simultaneous Add attempts cannot both claim an empty hour', async () => {
+test('simultaneous Add attempts preserve all clips until the daily limit', async () => {
   const store = memoryStore();
   const results = await Promise.all([
     store.add(clip('first', '2026-10-19T13:10:00-07:00')),
     store.add(clip('second', '2026-10-19T13:11:00-07:00')),
   ]);
-  assert.deepEqual(results.map(result => result.saved), [true, false]);
-  assert.equal(store.retained(), 1);
-  assert.deepEqual(store.posts().map(post => post.id), ['first']);
+  assert.deepEqual(results.map(result => result.saved), [true, true]);
+  assert.equal(store.retained(), 2);
+  assert.deepEqual(store.posts().map(post => post.id), ['second', 'first']);
 });
 
-test('a storage failure does not consume an hour or block the next save', async () => {
+test('the fifth clip on a local day replaces the oldest slot', async () => {
+  const store = memoryStore([
+    clip('one', '2026-10-19T09:00:00-07:00'),
+    clip('two', '2026-10-19T10:00:00-07:00'),
+    clip('three', '2026-10-19T11:00:00-07:00'),
+    clip('four', '2026-10-19T12:00:00-07:00'),
+  ]);
+  assert.equal((await store.add(clip('five', '2026-10-19T13:00:00-07:00'))).saved, true);
+  assert.deepEqual(store.posts().map(post => post.id), ['five', 'two', 'three', 'four']);
+  assert.deepEqual(store.removedFiles(), ['one.mp4']);
+});
+
+test('a storage failure does not consume a daily slot or block the next save', async () => {
   let posts = [];
   let failWrite = true;
   const { save } = createVlogStore(async () => posts, async next => {
@@ -68,10 +80,10 @@ test('a storage failure does not consume an hour or block the next save', async 
   assert.equal(posts.length, 0);
   failWrite = false;
   assert.equal((await save(post.capturedAt, async () => post)).saved, true);
-  assert.equal((await save(post.capturedAt, async () => post)).saved, false);
+  assert.equal((await save(post.capturedAt, async () => post)).saved, true);
 });
 
-test('the repeated daylight-saving hour is a separate real hour', async () => {
+test('the repeated daylight-saving hour is a separate clip', async () => {
   const store = memoryStore([clip('first-1am', '2026-11-01T01:10:00-07:00')]);
   assert.equal((await store.add(clip('second-1am', '2026-11-01T01:10:00-08:00'))).saved, true);
   assert.equal(store.posts().length, 2);
@@ -85,11 +97,11 @@ test('caption edits preserve the video and recording hour, and can clear the cap
   assert.deepEqual(store.posts(), [{ ...original, caption: 'After' }, untouched]);
   await store.updateCaption('original', '  ');
   assert.equal(store.posts()[0].caption, '');
-  assert.equal((await store.add(clip('duplicate', '2026-10-19T13:30:00-07:00'))).saved, false);
+  assert.equal((await store.add(clip('duplicate', '2026-10-19T13:30:00-07:00'))).saved, true);
   assert.deepEqual(store.removedFiles(), []);
 });
 
-test('deleting a clip removes only its file and frees its hour for a replacement', async () => {
+test('deleting a clip removes only its file and frees a daily slot', async () => {
   const store = memoryStore([
     clip('target', '2026-10-19T13:01:00-07:00'),
     clip('other', '2026-10-19T12:01:00-07:00'),

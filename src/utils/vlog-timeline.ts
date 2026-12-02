@@ -1,6 +1,8 @@
 import type { SavedVlog } from '../types/vlog';
 
 export type VlogHour = { hour: number; post: SavedVlog | null };
+export type VlogDaySlot = { slot: number; post: SavedVlog | null };
+export const MAX_PERSONAL_VLOGS_PER_DAY = 4;
 
 export function dayStart(time: number): number {
   const date = new Date(time);
@@ -23,6 +25,22 @@ export function hasVlogForHour(posts: SavedVlog[], capturedAt: string): boolean 
   });
 }
 
+export function sameLocalDay(left: number, right: number): boolean {
+  return dayStart(left) === dayStart(right);
+}
+
+/** The personal portfolio always has four stable daily slots, newest first. */
+export function dayVlogSlots(posts: SavedVlog[], selectedDay: number, now: number, count = MAX_PERSONAL_VLOGS_PER_DAY): VlogDaySlot[] {
+  const day = Math.min(dayStart(selectedDay), dayStart(now));
+  const visible = posts
+    .map(post => ({ post, captured: Date.parse(post.capturedAt) }))
+    .filter(item => Number.isFinite(item.captured) && item.captured <= now && dayStart(item.captured) === day)
+    .sort((a, b) => b.captured - a.captured)
+    .slice(0, count)
+    .map(item => item.post);
+  return Array.from({ length: count }, (_, slot) => ({ slot, post: visible[slot] ?? null }));
+}
+
 /** All mutations share a queue so edits/deletes cannot overwrite another save. */
 export function createVlogStore(
   read: () => Promise<SavedVlog[]>,
@@ -39,9 +57,18 @@ export function createVlogStore(
   return {
     save: (capturedAt: string, createPost: () => Promise<SavedVlog>) => enqueue(async () => {
       const posts = await read();
-      if (hasVlogForHour(posts, capturedAt)) return { saved: false } as const;
       const post = await createPost();
-      await write([post, ...posts]);
+      const captured = Date.parse(post.capturedAt);
+      const sameDay = Number.isFinite(captured)
+        ? posts.filter(previous => {
+          const previousTime = Date.parse(previous.capturedAt);
+          return Number.isFinite(previousTime) && sameLocalDay(previousTime, captured);
+        }).sort((a, b) => Date.parse(a.capturedAt) - Date.parse(b.capturedAt))
+        : [];
+      const evicted = sameDay.length >= MAX_PERSONAL_VLOGS_PER_DAY ? sameDay[0] : null;
+      const updated = evicted ? posts.filter(previous => previous.id !== evicted.id) : posts;
+      await write([post, ...updated]);
+      if (evicted && ![post, ...updated].some(previous => previous.uri === evicted.uri)) removeFile(evicted.uri);
       return { saved: true, post } as const;
     }),
     updateCaption: (id: string, caption: string) => enqueue(async () => {

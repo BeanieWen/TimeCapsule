@@ -45,8 +45,8 @@ export async function loadSavedVlogs(): Promise<SavedVlog[]> {
 
 export async function savePersonalVlog(capturedAt: string, createPost: () => Promise<SavedVlog>, groupIds: string[] = [], saveToPersonal = true, replaceGroupIds: string[] = []) {
   const profile = await ensureDemoProfile();
-  // Multiple clips may share an hour. The clip ID makes a retried upload
-  // idempotent, and the server rejects only an actual ID collision.
+  // Clips persist by local calendar day. The server also maintains the same
+  // four-slot rule, so a retry cannot recreate an hourly reset.
   const post = await createPost();
   try {
     return { saved: true, post: await uploadSharedVlog(post, groupIds, profile.id, saveToPersonal, replaceGroupIds) } as const;

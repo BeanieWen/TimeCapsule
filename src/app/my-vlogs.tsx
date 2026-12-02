@@ -1,31 +1,20 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { router, useFocusEffect, useIsFocused, useLocalSearchParams } from 'expo-router';
 import { useVideoPlayer, VideoView } from 'expo-video';
-import { useCallback, useMemo, useRef, useState } from 'react';
-import { Alert, Animated, KeyboardAvoidingView, Modal, PanResponder, Platform, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { useCallback, useMemo, useState } from 'react';
+import { Alert, KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-
 import ProfileAvatar from '@/components/ProfileAvatar';
 import { useAppTheme } from '@/theme/AppTheme';
 import { useFocusedClock } from '@/hooks/use-focused-clock';
 import { useLocalProfile } from '@/hooks/use-local-profile';
 import { deletePersonalVlog, loadSavedVlogs, updateVlogCaption } from '@/storage/vlogs';
 import type { SavedVlog } from '@/types/vlog';
-import { dayHours, dayLabel, dayStart, hourStart, moveDay, moveHour, vlogGesture } from '@/utils/vlog-timeline';
+import { dayLabel, dayStart, dayVlogSlots, moveDay } from '@/utils/vlog-timeline';
 
 function VlogVideo({ uri }: { uri: string }) {
-  // Mounted only while focused. Expo releases the player on unmount;
-  // a focus cleanup must not call pause() after that native release.
-  const player = useVideoPlayer(uri, instance => {
-    instance.loop = true;
-    instance.play();
-  });
-  return <View style={styles.videoWrap}>
-    <VideoView player={player} style={styles.video} contentFit="contain" nativeControls />
-    <Pressable style={styles.replayOverlay} onPress={() => { player.currentTime = 0; player.play(); }} accessibilityRole="button" accessibilityLabel="Replay vlog">
-      <Ionicons name="refresh" size={22} color="#FFFFFF" />
-    </Pressable>
-  </View>;
+  const player = useVideoPlayer(uri, instance => { instance.loop = true; instance.play(); });
+  return <View style={styles.videoWrap}><VideoView player={player} style={styles.video} contentFit="contain" nativeControls /><Pressable style={styles.replayOverlay} onPress={() => { player.currentTime = 0; player.play(); }} accessibilityRole="button" accessibilityLabel="Replay vlog"><Ionicons name="refresh" size={22} color="#FFFFFF" /></Pressable></View>;
 }
 
 export default function MyVlogsScreen() {
@@ -37,253 +26,23 @@ export default function MyVlogsScreen() {
   const [posts, setPosts] = useState<SavedVlog[]>([]);
   const [editor, setEditor] = useState<{ id: string; caption: string } | null>(null);
   const [mutating, setMutating] = useState(false);
-  const mutationRef = useRef(false);
-  // null follows the current day/hour as the clock advances.
-  const [selection, setSelection] = useState<{ day: number | null; hour: number | null }>({ day: null, hour: null });
-  const [stageWidth, setStageWidth] = useState(0);
-  const [toastLabel, setToastLabel] = useState('');
-  const [toastOpacity] = useState(() => new Animated.Value(0));
-  const [toastAnimation] = useState(() => Animated.sequence([
-    Animated.timing(toastOpacity, { toValue: 1, duration: 120, useNativeDriver: true }),
-    Animated.delay(950),
-    Animated.timing(toastOpacity, { toValue: 0, duration: 220, useNativeDriver: true }),
-  ]));
-
+  const [selectedDay, setSelectedDay] = useState<number | null>(null);
   useFocusEffect(useCallback(() => {
     let active = true;
-    async function load() {
-      try {
-        const saved = await loadSavedVlogs();
-        if (!active) return;
-        const current = Date.now();
-        const requested = capturedAt ? Date.parse(capturedAt) : NaN;
-        setPosts(saved);
-        setSelection(Number.isFinite(requested) && requested <= current ? {
-          day: dayStart(requested) === dayStart(current) ? null : dayStart(requested),
-          hour: hourStart(requested) === hourStart(current) ? null : hourStart(requested),
-        } : { day: null, hour: null });
-      } catch (error) {
-        console.warn('Unable to load personal vlogs', error);
-        if (active) Alert.alert('Unable to load vlogs', 'Your saved clips could not be loaded.', [
-          { text: 'Cancel', style: 'cancel' }, { text: 'Retry', onPress: () => { void load(); } },
-        ]);
-      }
-    }
-    void load();
-    return () => { active = false; };
+    async function load() { try { const saved = await loadSavedVlogs(); if (!active) return; const requested = capturedAt ? Date.parse(capturedAt) : NaN; setPosts(saved); setSelectedDay(Number.isFinite(requested) && requested <= Date.now() && dayStart(requested) !== dayStart(Date.now()) ? dayStart(requested) : null); } catch (error) { console.warn('Unable to load personal vlogs', error); if (active) Alert.alert('Unable to load vlogs', 'Your saved clips could not be loaded.', [{ text: 'Cancel', style: 'cancel' }, { text: 'Retry', onPress: () => { void load(); } }]); } }
+    void load(); return () => { active = false; };
   }, [capturedAt]));
-
-  useFocusEffect(useCallback(() => () => {
-    toastAnimation.stop();
-    toastOpacity.setValue(0);
-  }, [toastAnimation, toastOpacity]));
-
-  const selectedDay = Math.min(selection.day ?? dayStart(now), dayStart(now));
-  const hours = useMemo(() => dayHours(posts, selectedDay, now), [posts, selectedDay, now]);
-  const requestedIndex = hours.findIndex(slot => slot.hour === selection.hour);
-  const index = requestedIndex >= 0 ? requestedIndex : hours.length - 1;
-  const slot = hours[index];
-  const post = slot.post;
-  const isCurrentBlank = !post && slot.hour === hourStart(now);
-
-  async function changeSavedVlog(action: () => Promise<SavedVlog[]>): Promise<boolean> {
-    if (mutationRef.current) return false;
-    mutationRef.current = true;
-    setMutating(true);
-    try {
-      setPosts(await action());
-      return true;
-    } catch (error) {
-      console.warn('Unable to update personal vlog', error);
-      Alert.alert('Unable to update vlog', 'Your changes could not be saved. Please try again.');
-      return false;
-    } finally {
-      mutationRef.current = false;
-      setMutating(false);
-    }
-  }
-
-  async function saveCaption() {
-    if (!editor) return;
-    if (await changeSavedVlog(() => updateVlogCaption(editor.id, editor.caption))) setEditor(null);
-  }
-
-  function confirmDelete() {
-    if (!post || mutating) return;
-    const id = post.id;
-    // Delete immediately so this remains reliable in mobile PWAs, where
-    // React Native's multi-button Alert can fail to present or receive taps.
-    void changeSavedVlog(() => deletePersonalVlog(id));
-  }
-
-  const changeHour = useCallback((direction: -1 | 1) => {
-    const next = moveHour(index, direction, hours.length);
-    if (next === index) return;
-    const current = Date.now();
-    setSelection({
-      day: selectedDay === dayStart(current) ? null : selectedDay,
-      hour: hours[next].hour === hourStart(current) ? null : hours[next].hour,
-    });
-  }, [hours, index, selectedDay]);
-
-  const changeDay = useCallback((direction: -1 | 1) => {
-    const current = Date.now();
-    const next = moveDay(selectedDay, direction, current);
-    if (next === selectedDay) return;
-    setSelection({ day: next === dayStart(current) ? null : next, hour: null });
-    setToastLabel(dayLabel(next, current));
-    toastAnimation.stop();
-    toastAnimation.reset();
-    toastOpacity.setValue(0);
-    toastAnimation.start();
-  }, [selectedDay, toastAnimation, toastOpacity]);
-
-  const panResponder = useMemo(() => PanResponder.create({
-    onStartShouldSetPanResponder: () => false,
-    onMoveShouldSetPanResponder: (_, gesture) => !mutating && !editor && Math.abs(gesture.dx) > 10 && Math.abs(gesture.dx) > Math.abs(gesture.dy) * 1.2,
-    onPanResponderRelease: (event, gesture) => {
-      const action = vlogGesture(gesture.dx, gesture.dy, event.nativeEvent.locationX, stageWidth);
-      if (action?.kind === 'day') changeDay(action.direction);
-      if (action?.kind === 'hour') changeHour(action.direction);
-    },
-    onPanResponderTerminationRequest: () => true,
-  }), [changeDay, changeHour, editor, mutating, stageWidth]);
-
-  const clock = new Date(post?.capturedAt ?? slot.hour).toLocaleTimeString('en-US', {
-    hour: 'numeric', minute: '2-digit', hour12: true,
-  });
-  const blankClock = clock.replace(/\s/g, '').toLowerCase();
-
-  return (
-    <SafeAreaView style={[styles.screen, { backgroundColor: colors.background }]}>
-      <View style={styles.topBar}>
-        <Pressable disabled={mutating} style={styles.backButton} onPress={() => router.dismissTo('/home')} accessibilityRole="button" accessibilityLabel="Return Home">
-          <Ionicons name="arrow-back" size={27} color={colors.text} />
-        </Pressable>
-        <Animated.View pointerEvents="none" style={[styles.dateToast, { opacity: toastOpacity }]}>
-          <Text style={styles.dateToastText}>{toastLabel}</Text>
-        </Animated.View>
-      </View>
-
-      <View
-        {...panResponder.panHandlers}
-        style={styles.stage}
-        onLayout={event => setStageWidth(event.nativeEvent.layout.width)}
-        accessible
-        accessibilityRole="adjustable"
-        accessibilityLabel={`${profile.name}, ${dayLabel(selectedDay, now)}, ${clock}${post ? '' : ', no vlog for this hour'}, page ${index + 1} of ${hours.length}`}
-        accessibilityHint="Tap left or right for recorded hours. Swipe right for previous days, or left to return toward today."
-        accessibilityActions={[
-          { name: 'decrement', label: 'Previous recorded hour' },
-          { name: 'increment', label: 'Next recorded hour' },
-          { name: 'previousDay', label: 'Previous day' },
-          { name: 'nextDay', label: 'Next day' },
-        ]}
-        onAccessibilityAction={event => {
-          switch (event.nativeEvent.actionName) {
-            case 'decrement': changeHour(-1); break;
-            case 'increment': changeHour(1); break;
-            case 'previousDay': changeDay(-1); break;
-            case 'nextDay': changeDay(1); break;
-          }
-        }}
-      >
-        <View style={[styles.card, { backgroundColor: colors.surface }]}>
-          <View style={styles.profileRow}>
-            <ProfileAvatar uri={profile.photoUri} size={42} />
-            <Text style={[styles.name, { color: colors.text }]} numberOfLines={1}>{profile.name}</Text>
-            {post && <View style={styles.cardActions}>
-              <Pressable disabled={mutating} style={styles.iconAction} onPress={() => setEditor({ id: post.id, caption: post.caption })} hitSlop={8} accessibilityRole="button" accessibilityLabel="Edit vlog caption">
-                <Ionicons name="create-outline" size={21} color="#465FA5" />
-              </Pressable>
-              <Pressable disabled={mutating} style={styles.iconAction} onPress={confirmDelete} hitSlop={8} accessibilityRole="button" accessibilityLabel="Delete this vlog">
-                <Ionicons name="trash-outline" size={21} color="#B5414E" />
-              </Pressable>
-            </View>}
-          </View>
-          <Pressable style={[styles.videoFrame, !post && styles.emptyFrame, isCurrentBlank && styles.currentEmptyFrame]} onPress={event => {
-            if (!post || editor) return;
-            changeHour(event.nativeEvent.locationX < stageWidth / 2 ? -1 : 1);
-          }} accessibilityRole="button" accessibilityLabel={post ? 'Vlog. Tap left or right to browse recorded hours.' : 'No vlog for this hour.'}>
-            {post && isFocused && !editor && <VlogVideo key={post.id + post.uri} uri={post.uri} />}
-            {isCurrentBlank && <Text style={styles.blankClock}>{blankClock}</Text>}
-            {post && (
-              <View pointerEvents="none" style={styles.annotations}>
-                <Text style={styles.clock}>{clock}</Text>
-                {!!post.caption && <Text style={styles.caption}>{post.caption}</Text>}
-              </View>
-            )}
-          </Pressable>
-        </View>
-        <Text style={styles.swipeHint}>swipe left or right to scroll</Text>
-      </View>
-
-      <View style={styles.footer} />
-
-      <Modal transparent animationType="fade" visible={editor !== null && isFocused} onRequestClose={() => { if (!mutating) setEditor(null); }}>
-        <KeyboardAvoidingView style={styles.modalBackdrop} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
-          <View style={[styles.editorCard, { backgroundColor: colors.surface }]} accessibilityViewIsModal>
-            <Text style={[styles.editorTitle, { color: colors.text }]}>Edit caption</Text>
-            <TextInput
-              autoFocus
-              style={[styles.captionInput, { backgroundColor: colors.input, borderColor: colors.border, color: colors.text }]}
-              value={editor?.caption ?? ''}
-              onChangeText={caption => setEditor(current => current ? { ...current, caption } : null)}
-              maxLength={70}
-              placeholder="Add a caption..."
-              placeholderTextColor="#777D8C"
-              accessibilityLabel="Vlog caption"
-              editable={!mutating}
-              returnKeyType="done"
-              onSubmitEditing={() => { void saveCaption(); }}
-            />
-            <Text style={[styles.characterCount, { color: colors.mutedText }]}>{editor?.caption.length ?? 0}/70</Text>
-            <View style={styles.editorActions}>
-              <Pressable disabled={mutating} style={styles.actionButton} onPress={() => setEditor(null)} accessibilityRole="button">
-                <Text style={styles.actionText}>Cancel</Text>
-              </Pressable>
-              <Pressable disabled={mutating} style={styles.actionButton} onPress={() => { void saveCaption(); }} accessibilityRole="button">
-                <Text style={styles.actionText}>{mutating ? 'Saving...' : 'Save'}</Text>
-              </Pressable>
-            </View>
-          </View>
-        </KeyboardAvoidingView>
-      </Modal>
-    </SafeAreaView>
-  );
+  const currentDay = dayStart(now); const day = Math.min(selectedDay ?? currentDay, currentDay); const slots = useMemo(() => dayVlogSlots(posts, day, now), [day, now, posts]);
+  async function changeSavedVlog(action: () => Promise<SavedVlog[]>): Promise<boolean> { if (mutating) return false; setMutating(true); try { setPosts(await action()); return true; } catch (error) { console.warn('Unable to update personal vlog', error); Alert.alert('Unable to update vlog', 'Your changes could not be saved. Please try again.'); return false; } finally { setMutating(false); } }
+  function changeDay(direction: -1 | 1) { const next = moveDay(day, direction, now); setSelectedDay(next === currentDay ? null : next); }
+  return <SafeAreaView style={[styles.screen, { backgroundColor: colors.background }]}>
+    <View style={styles.topBar}><Pressable disabled={mutating} style={styles.backButton} onPress={() => router.dismissTo('/home')} accessibilityRole="button" accessibilityLabel="Return Home"><Ionicons name="arrow-back" size={27} color={colors.text} /></Pressable><Text style={[styles.dayTitle, { color: colors.text }]}>{dayLabel(day, now)}</Text><View style={styles.dayArrows}><Pressable disabled={day === dayStart(new Date(0).getTime())} onPress={() => changeDay(-1)} accessibilityLabel="Previous day"><Ionicons name="chevron-back" size={24} color={colors.mutedText} /></Pressable><Pressable disabled={day === currentDay} onPress={() => changeDay(1)} accessibilityLabel="Next day"><Ionicons name="chevron-forward" size={24} color={colors.mutedText} /></Pressable></View></View>
+    <Text style={[styles.swipeHint, { color: colors.mutedText }]}>swipe left or right to scroll between days</Text>
+    <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator accessibilityLabel={`${dayLabel(day, now)} personal vlogs`}><View style={styles.slotHeader}><Text style={[styles.heading, { color: colors.text }]}>My Vlogs</Text><Text style={[styles.subheading, { color: colors.mutedText }]}>Up to 4 clips per day · newest clips replace the oldest</Text></View>
+      {slots.map(({ slot, post }) => { const clock = post ? new Date(post.capturedAt).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', hour12: true }) : 'Empty slot'; return <View key={post?.id ?? `empty-${slot}`} style={[styles.card, { backgroundColor: colors.surface }]}><View style={styles.profileRow}><ProfileAvatar uri={profile.photoUri} size={42} /><View style={styles.identity}><Text style={[styles.name, { color: colors.text }]} numberOfLines={1}>{profile.name}</Text><Text style={[styles.slotLabel, { color: colors.mutedText }]}>Slot {slot + 1} · {clock}</Text></View>{post && <View style={styles.cardActions}><Pressable disabled={mutating} style={styles.iconAction} onPress={() => setEditor({ id: post.id, caption: post.caption })} hitSlop={8} accessibilityRole="button" accessibilityLabel="Edit vlog caption"><Ionicons name="create-outline" size={21} color="#465FA5" /></Pressable><Pressable disabled={mutating} style={styles.iconAction} onPress={() => { void changeSavedVlog(() => deletePersonalVlog(post.id)); }} hitSlop={8} accessibilityRole="button" accessibilityLabel="Delete this vlog"><Ionicons name="trash-outline" size={21} color="#B5414E" /></Pressable></View>}</View><View style={[styles.videoFrame, !post && styles.emptyFrame]}>{post && isFocused && !editor && <VlogVideo key={post.id + post.uri} uri={post.uri} />}{!post && <View style={styles.emptyContent}><Ionicons name="videocam-outline" size={28} color="#A4A9B6" /><Text style={styles.emptyText}>No vlog in this slot</Text></View>}{post && <View pointerEvents="none" style={styles.annotations}><Text style={styles.clock}>{clock}</Text>{!!post.caption && <Text style={styles.caption}>{post.caption}</Text>}</View>}</View></View>; })}
+    </ScrollView>
+    <Modal transparent animationType="fade" visible={editor !== null && isFocused} onRequestClose={() => { if (!mutating) setEditor(null); }}><KeyboardAvoidingView style={styles.modalBackdrop} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}><View style={[styles.editorCard, { backgroundColor: colors.surface }]} accessibilityViewIsModal><Text style={[styles.editorTitle, { color: colors.text }]}>Edit caption</Text><TextInput autoFocus style={[styles.captionInput, { backgroundColor: colors.input, borderColor: colors.border, color: colors.text }]} value={editor?.caption ?? ''} onChangeText={caption => setEditor(current => current ? { ...current, caption } : null)} maxLength={70} placeholder="Add a caption..." placeholderTextColor="#777D8C" editable={!mutating} returnKeyType="done" onSubmitEditing={() => { if (editor) void changeSavedVlog(() => updateVlogCaption(editor.id, editor.caption)).then(saved => { if (saved) setEditor(null); }); }} /><View style={styles.editorActions}><Pressable disabled={mutating} style={styles.actionButton} onPress={() => setEditor(null)}><Text style={styles.actionText}>Cancel</Text></Pressable><Pressable disabled={mutating} style={styles.actionButton} onPress={() => { if (editor) void changeSavedVlog(() => updateVlogCaption(editor.id, editor.caption)).then(saved => { if (saved) setEditor(null); }); }}><Text style={styles.actionText}>{mutating ? 'Saving...' : 'Save'}</Text></Pressable></View></View></KeyboardAvoidingView></Modal>
+  </SafeAreaView>;
 }
 
-const styles = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: '#F7F6F2' },
-  topBar: { height: 56, marginHorizontal: 14, justifyContent: 'center' },
-  backButton: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
-  dateToast: { position: 'absolute', top: 8, alignSelf: 'center', paddingHorizontal: 20, paddingVertical: 10, borderRadius: 22, backgroundColor: '#262D42' },
-  dateToastText: { color: '#FFFFFF', fontSize: 14, fontWeight: '600' },
-  stage: { flex: 1, paddingHorizontal: 18, paddingTop: 22, paddingBottom: 14, justifyContent: 'space-between' },
-  swipeHint: { color: '#858B9B', fontSize: 12, textAlign: 'center', marginBottom: 14 },
-  card: { borderRadius: 22, backgroundColor: '#FFFFFF', paddingBottom: 12, overflow: 'hidden' },
-  profileRow: { flexDirection: 'row', alignItems: 'center', gap: 12, padding: 16 },
-  cardActions: { flexDirection: 'row', alignItems: 'center', gap: 8, marginLeft: 'auto' },
-  iconAction: { width: 38, height: 38, borderRadius: 19, alignItems: 'center', justifyContent: 'center', backgroundColor: '#EEF1FA' },
-  name: { flex: 1, color: '#262D42', fontSize: 16, fontWeight: '600' },
-  videoFrame: { aspectRatio: 16 / 9, marginHorizontal: 12, borderRadius: 14, overflow: 'hidden', backgroundColor: '#151825' },
-  emptyFrame: { backgroundColor: '#EFF0F4' },
-  currentEmptyFrame: { backgroundColor: '#CDD0D8', alignItems: 'center', justifyContent: 'center' },
-  blankClock: { fontSize: 24, color: 'rgba(38,45,66,0.36)', fontWeight: '500' },
-  video: { width: '100%', height: '100%' },
-  videoWrap: StyleSheet.absoluteFill,
-  replayOverlay: { position: 'absolute', right: 12, bottom: 12, width: 42, height: 42, borderRadius: 21, backgroundColor: 'rgba(38,45,66,0.78)', alignItems: 'center', justifyContent: 'center' },
-  annotations: { position: 'absolute', top: 0, bottom: 0, left: 0, right: 0, alignItems: 'center', justifyContent: 'center', gap: 6 },
-  clock: { color: '#FFFFFF', fontSize: 19, fontWeight: 'bold', textShadowColor: '#000000', textShadowRadius: 7 },
-  caption: { color: '#FFFFFF', fontSize: 14, textAlign: 'center', paddingHorizontal: 20, textShadowColor: '#000000', textShadowRadius: 7 },
-  footer: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12, paddingHorizontal: 20, paddingTop: 12, paddingBottom: 14 },
-  actionButton: { minHeight: 44, paddingHorizontal: 10, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 7 },
-  actionText: { fontSize: 14, fontWeight: '600', color: '#465FA5' },
-  deleteText: { fontSize: 14, color: '#B5414E' },
-  modalBackdrop: { flex: 1, justifyContent: 'center', padding: 24, backgroundColor: 'rgba(21,24,37,0.4)' },
-  editorCard: { width: '100%', maxWidth: 420, alignSelf: 'center', padding: 20, borderRadius: 20, backgroundColor: '#F7F6F2' },
-  editorTitle: { fontSize: 18, fontWeight: '600', color: '#262D42', marginBottom: 16 },
-  captionInput: { minHeight: 48, borderWidth: 1, borderColor: '#CDD0D8', borderRadius: 10, padding: 12, fontSize: 16, color: '#262D42', backgroundColor: '#FFFFFF' },
-  characterCount: { textAlign: 'right', color: '#777D8C', fontSize: 12, marginTop: 6 },
-  editorActions: { flexDirection: 'row', justifyContent: 'flex-end', gap: 16, marginTop: 10 },
-});
+const styles = StyleSheet.create({ screen: { flex: 1 }, topBar: { height: 58, marginHorizontal: 14, flexDirection: 'row', alignItems: 'center' }, backButton: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' }, dayTitle: { flex: 1, fontSize: 18, fontWeight: '700', textAlign: 'center' }, dayArrows: { width: 76, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }, swipeHint: { textAlign: 'center', fontSize: 13, marginBottom: 10 }, content: { paddingHorizontal: 18, paddingBottom: 28, gap: 14 }, slotHeader: { paddingHorizontal: 4, paddingVertical: 8 }, heading: { fontSize: 26, fontWeight: '800' }, subheading: { marginTop: 4, fontSize: 13 }, card: { borderRadius: 22, paddingBottom: 12, overflow: 'hidden' }, profileRow: { flexDirection: 'row', alignItems: 'center', gap: 12, padding: 16 }, identity: { flex: 1 }, name: { fontSize: 16, fontWeight: '700' }, slotLabel: { fontSize: 12, marginTop: 3 }, cardActions: { flexDirection: 'row', alignItems: 'center', gap: 8 }, iconAction: { width: 38, height: 38, borderRadius: 19, alignItems: 'center', justifyContent: 'center', backgroundColor: '#EEF1FA' }, videoFrame: { aspectRatio: 16 / 9, marginHorizontal: 12, borderRadius: 14, overflow: 'hidden', backgroundColor: '#151825' }, emptyFrame: { backgroundColor: '#EFF0F4', alignItems: 'center', justifyContent: 'center' }, emptyContent: { alignItems: 'center', gap: 8 }, emptyText: { color: '#858B9B', fontSize: 14 }, video: { width: '100%', height: '100%' }, videoWrap: StyleSheet.absoluteFill, replayOverlay: { position: 'absolute', right: 12, bottom: 12, width: 42, height: 42, borderRadius: 21, backgroundColor: 'rgba(38,45,66,0.78)', alignItems: 'center', justifyContent: 'center' }, annotations: { position: 'absolute', top: 0, bottom: 0, left: 0, right: 0, alignItems: 'center', justifyContent: 'center', gap: 6 }, clock: { color: '#FFFFFF', fontSize: 19, fontWeight: 'bold', textShadowColor: '#000000', textShadowRadius: 7 }, caption: { color: '#FFFFFF', fontSize: 14, textAlign: 'center', paddingHorizontal: 20, textShadowColor: '#000000', textShadowRadius: 7 }, modalBackdrop: { flex: 1, justifyContent: 'center', padding: 24, backgroundColor: 'rgba(21,24,37,0.4)' }, editorCard: { width: '100%', maxWidth: 420, alignSelf: 'center', padding: 20, borderRadius: 20 }, editorTitle: { fontSize: 18, fontWeight: '600', marginBottom: 16 }, captionInput: { minHeight: 48, borderWidth: 1, borderRadius: 10, padding: 12, fontSize: 16 }, editorActions: { flexDirection: 'row', justifyContent: 'flex-end', gap: 16, marginTop: 14 }, actionButton: { minHeight: 44, paddingHorizontal: 10, justifyContent: 'center' }, actionText: { fontSize: 14, fontWeight: '600', color: '#465FA5' } });

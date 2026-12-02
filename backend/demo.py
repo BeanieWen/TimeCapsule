@@ -529,6 +529,18 @@ def create_demo_router(root: Path, validate_video: Callable[[Path], None]) -> AP
                     raise HTTPException(409, "That vlog ID is already in use.")
                 if not previous:
                     db.execute("INSERT INTO vlogs VALUES(?,?,?,?,?,?,?)", (id, x_demo_user, captured.isoformat(), hour.isoformat(), caption.strip(), target.name, int(saveToPersonal)))
+                    if saveToPersonal:
+                        # Personal vlogs use the creator's local calendar day,
+                        # supplied by the client as an offset. Keep four and
+                        # retire the oldest personal slot when a fifth arrives.
+                        local_day = (captured.timestamp() - utcOffsetMinutes * 60) // 86400
+                        personal_rows = db.execute("SELECT id,captured_at,file FROM vlogs WHERE user_id=? AND personal=1 ORDER BY captured_at ASC", (x_demo_user,)).fetchall()
+                        same_day = [row for row in personal_rows if (datetime.fromisoformat(row["captured_at"]).timestamp() - utcOffsetMinutes * 60) // 86400 == local_day]
+                        for old in same_day[:-4]:
+                            db.execute("UPDATE vlogs SET personal=0 WHERE id=?", (old["id"],))
+                            if not db.execute("SELECT 1 FROM group_vlogs WHERE vlog_id=?", (old["id"],)).fetchone():
+                                db.execute("DELETE FROM vlogs WHERE id=?", (old["id"],))
+                                (store.media / old["file"]).unlink(missing_ok=True)
                 for group_id in set(replace_groups):
                     db.execute("DELETE FROM group_vlogs WHERE group_id=? AND vlog_id IN (SELECT id FROM vlogs WHERE user_id=?)", (group_id, x_demo_user))
                 for group_id in set(groups):
