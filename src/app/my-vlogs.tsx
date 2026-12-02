@@ -119,10 +119,9 @@ export default function MyVlogsScreen() {
   function confirmDelete() {
     if (!post || mutating) return;
     const id = post.id;
-    Alert.alert('Delete vlog?', 'This clip and its caption will be deleted from your personal vlog and any groups it was shared with.', [
-      { text: 'Cancel', style: 'cancel' },
-      { text: 'Delete', style: 'destructive', onPress: () => { void changeSavedVlog(() => deletePersonalVlog(id)); } },
-    ]);
+    // Delete immediately so this remains reliable in mobile PWAs, where
+    // React Native's multi-button Alert can fail to present or receive taps.
+    void changeSavedVlog(() => deletePersonalVlog(id));
   }
 
   const changeHour = useCallback((direction: -1 | 1) => {
@@ -197,10 +196,7 @@ export default function MyVlogsScreen() {
           }
         }}
       >
-        <Pressable style={styles.card} onPress={event => {
-          if (!post || editor) return;
-          changeHour(event.nativeEvent.locationX < stageWidth / 2 ? -1 : 1);
-        }} accessibilityRole="button" accessibilityLabel={post ? 'Vlog. Tap left or right to browse recorded hours.' : 'No vlog for this hour.'}>
+        <View style={styles.card}>
           <View style={styles.profileRow}>
             <ProfileAvatar uri={profile.photoUri} size={42} />
             <Text style={styles.name} numberOfLines={1}>{profile.name}</Text>
@@ -213,7 +209,10 @@ export default function MyVlogsScreen() {
               </Pressable>
             </View>}
           </View>
-          <View style={[styles.videoFrame, !post && styles.emptyFrame, isCurrentBlank && styles.currentEmptyFrame]}>
+          <Pressable style={[styles.videoFrame, !post && styles.emptyFrame, isCurrentBlank && styles.currentEmptyFrame]} onPress={event => {
+            if (!post || editor) return;
+            changeHour(event.nativeEvent.locationX < stageWidth / 2 ? -1 : 1);
+          }} accessibilityRole="button" accessibilityLabel={post ? 'Vlog. Tap left or right to browse recorded hours.' : 'No vlog for this hour.'}>
             {post && isFocused && !editor && <VlogVideo key={post.id + post.uri} uri={post.uri} />}
             {isCurrentBlank && <Text style={styles.blankClock}>{blankClock}</Text>}
             {post && (
@@ -222,8 +221,8 @@ export default function MyVlogsScreen() {
                 {!!post.caption && <Text style={styles.caption}>{post.caption}</Text>}
               </View>
             )}
-          </View>
-        </Pressable>
+          </Pressable>
+        </View>
         <TimelineScrollbar index={index} count={hours.length} />
       </View>
 
@@ -268,8 +267,8 @@ const styles = StyleSheet.create({
   backButton: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
   dateToast: { position: 'absolute', top: 8, alignSelf: 'center', paddingHorizontal: 20, paddingVertical: 10, borderRadius: 22, backgroundColor: '#262D42' },
   dateToastText: { color: '#FFFFFF', fontSize: 14, fontWeight: '600' },
-  stage: { flex: 1, paddingHorizontal: 18, paddingTop: 22 },
-  scrollTrack: { position: 'relative', alignSelf: 'center', width: '72%', maxWidth: 280, height: 5, borderRadius: 3, backgroundColor: '#D9DDE7', overflow: 'hidden', marginBottom: 14 },
+  stage: { flex: 1, paddingHorizontal: 18, paddingTop: 22, paddingBottom: 14, justifyContent: 'space-between' },
+  scrollTrack: { position: 'relative', alignSelf: 'center', width: '72%', maxWidth: 280, height: 5, borderRadius: 3, backgroundColor: '#D9DDE7', overflow: 'hidden', marginTop: 14 },
   scrollThumb: { position: 'absolute', top: 0, bottom: 0, borderRadius: 3, backgroundColor: '#465FA5' },
   card: { borderRadius: 22, backgroundColor: '#FFFFFF', paddingBottom: 12, overflow: 'hidden' },
   profileRow: { flexDirection: 'row', alignItems: 'center', gap: 12, padding: 16 },
