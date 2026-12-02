@@ -7,6 +7,7 @@ import {
   ActivityIndicator,
   Alert,
   KeyboardAvoidingView,
+  Modal,
   Platform,
   Pressable,
   ScrollView,
@@ -47,6 +48,7 @@ export default function VlogReviewScreen() {
   const [clipId] = useState(() => `vlog-${Date.now()}-${Math.random().toString(36).slice(2)}`);
   const [caption, setCaption] = useState('');
   const [saving, setSaving] = useState(false);
+  const [showCancelChoice, setShowCancelChoice] = useState(false);
   const savingRef = useRef(false);
   const [attempt, setAttempt] = useState(0);
   const [processed, setProcessed] = useState<{ source?: string; attempt?: number; uri?: string; error?: string }>({});
@@ -117,11 +119,17 @@ export default function VlogReviewScreen() {
     }
   }
 
+  function discardClip() {
+    if (saving) return;
+    setShowCancelChoice(false);
+    router.replace({ pathname: '/vlog', params: groupId ? { groupId } : {} });
+  }
+
   return (
     <SafeAreaView style={styles.screen}>
       <KeyboardAvoidingView style={styles.flex} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
         <View style={styles.header}>
-          <Pressable disabled={saving} onPress={() => router.replace({ pathname: '/vlog', params: groupId ? { groupId } : {} })} accessibilityLabel="Discard and retake">
+          <Pressable disabled={saving} onPress={() => { if (uri) setShowCancelChoice(true); else discardClip(); }} accessibilityLabel="Cancel recording">
             <Ionicons name="close" size={30} color="#262D42" />
           </Pressable>
           <Pressable disabled={!canSave} onPress={() => { void addToVlog(); }} accessibilityLabel="Add clip to your vlogs">
@@ -187,6 +195,23 @@ export default function VlogReviewScreen() {
           {!!groupError && <Pressable onPress={refreshGroups} accessibilityRole="button"><Text style={styles.processingError}>{groupError} Tap to retry groups.</Text></Pressable>}
         </ScrollView>
       </KeyboardAvoidingView>
+      <Modal transparent visible={showCancelChoice} animationType="fade" onRequestClose={() => setShowCancelChoice(false)}>
+        <View style={styles.choiceBackdrop}>
+          <View style={styles.choiceCard} accessibilityViewIsModal>
+            <Text style={styles.choiceTitle}>What would you like to do?</Text>
+            <Text style={styles.choiceText}>You can discard this recording or upload it to your vlog.</Text>
+            <Pressable disabled={saving} style={styles.uploadChoice} onPress={() => { setShowCancelChoice(false); void addToVlog(); }} accessibilityRole="button">
+              <Text style={styles.uploadChoiceText}>{canSave ? 'Upload clip' : 'Preparing clip…'}</Text>
+            </Pressable>
+            <Pressable disabled={saving} style={styles.discardChoice} onPress={discardClip} accessibilityRole="button">
+              <Text style={styles.discardChoiceText}>Discard clip</Text>
+            </Pressable>
+            <Pressable disabled={saving} style={styles.keepChoice} onPress={() => setShowCancelChoice(false)} accessibilityRole="button">
+              <Text style={styles.keepChoiceText}>Keep editing</Text>
+            </Pressable>
+          </View>
+        </View>
+      </Modal>
     </SafeAreaView>
   );
 }
@@ -215,4 +240,11 @@ const styles = StyleSheet.create({
   destinationTitle: { fontSize: 14, fontWeight: '600', color: '#262D42' },
   destinationName: { fontSize: 12, color: '#777D8C' },
   note: { fontSize: 12, color: '#777D8C', marginTop: 6, lineHeight: 18 },
+  choiceBackdrop: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 24, backgroundColor: 'rgba(0,0,0,0.42)' },
+  choiceCard: { width: '100%', maxWidth: 420, backgroundColor: '#FFFFFF', borderRadius: 22, padding: 22, gap: 12 },
+  choiceTitle: { color: '#262D42', fontSize: 20, fontWeight: '700', textAlign: 'center' },
+  choiceText: { color: '#777D8C', textAlign: 'center', lineHeight: 20, marginBottom: 4 },
+  uploadChoice: { backgroundColor: '#465FA5', borderRadius: 13, padding: 14, alignItems: 'center' }, uploadChoiceText: { color: '#FFFFFF', fontWeight: '700', fontSize: 16 },
+  discardChoice: { backgroundColor: '#FBEAEC', borderRadius: 13, padding: 14, alignItems: 'center' }, discardChoiceText: { color: '#B5414E', fontWeight: '700', fontSize: 16 },
+  keepChoice: { padding: 10, alignItems: 'center' }, keepChoiceText: { color: '#465FA5', fontWeight: '600' },
 });
