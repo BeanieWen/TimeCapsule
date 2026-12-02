@@ -246,12 +246,15 @@ class RotationTests(unittest.TestCase):
         self.ffmpeg("-i", str(self.portrait), "-an", "-c:v", "copy", str(source))
         self.assertEqual(self.upload(source).status_code, 200)
 
-    def test_rejects_wrong_ratio_and_duration(self):
-        for name, size, length in [("square", "100x100", "3"), ("long", "90x160", "61")]:
+    def test_accepts_non_16_9_ratio_but_rejects_long_duration(self):
+        for name, size, length, expected in [
+            ("square", "100x100", "3", 200),
+            ("long", "90x160", "61", 422),
+        ]:
             with self.subTest(name=name):
                 source = self.root / f"{name}.mp4"
                 self.ffmpeg("-f", "lavfi", "-i", f"color=gray:s={size}:d={length}", "-c:v", "libx264", str(source))
-                self.assertEqual(self.upload(source).status_code, 422)
+                self.assertEqual(self.upload(source).status_code, expected)
 
     def test_invalid_empty_oversize_and_health(self):
         with TestClient(app) as client:

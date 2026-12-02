@@ -21,6 +21,7 @@ app = FastAPI(title="TimeCapsule LAN demo")
 logger = logging.getLogger("uvicorn.error")
 MAX_UPLOAD_BYTES = 128 * 1024 * 1024
 MAX_DURATION = 60.5  # Allow container/audio rounding around a 60-second recording.
+PROCESSING_TIMEOUT_SECONDS = 120
 
 # GitHub Pages hosts the frontend on a different origin than the API. Set
 # CORS_ORIGINS to the exact Pages origin in production, for example:
@@ -41,7 +42,7 @@ def require_tools() -> None:
 
 
 def run(command: list[str]) -> subprocess.CompletedProcess:
-    return subprocess.run(command, check=True, capture_output=True, timeout=30)
+    return subprocess.run(command, check=True, capture_output=True, timeout=PROCESSING_TIMEOUT_SECONDS)
 
 
 def probe(path: Path) -> dict:
@@ -148,11 +149,8 @@ def validate_source(info: dict) -> tuple[int, int]:
         raise HTTPException(422, "This recording has an unsupported orientation.")
     width, height = display_dimensions(stream)
     landscape_width, landscape_height = max(width, height), min(width, height)
-    if (
-        landscape_height <= 0 or landscape_width * 9 != landscape_height * 16
-        or width % 2 or height % 2
-    ):
-        raise HTTPException(422, "This recording has an unsupported aspect ratio. Please use 16:9 video quality.")
+    if landscape_width <= 0 or landscape_height <= 0:
+        raise HTTPException(422, "This recording has invalid video dimensions.")
     if stream.get("sample_aspect_ratio", "1:1") not in ("1:1", "N/A"):
         raise HTTPException(422, "This recording has an unsupported pixel shape.")
     if width * height > 3840 * 2160:
@@ -160,7 +158,11 @@ def validate_source(info: dict) -> tuple[int, int]:
     length = duration(info)
     if not math.isfinite(length) or not 0 < length <= MAX_DURATION:
         raise HTTPException(422, "Upload a vlog recording up to 60 seconds long.")
-    return landscape_width, landscape_height
+    # Normalize every supported camera shape into a landscape 16:9 frame.
+    # The width is preserved and the height is rounded down to an even value;
+    # FFmpeg pads narrower/aspect-ratio-mismatched video instead of cropping it.
+    output_height = max(2, (landscape_width * 9 // 16) // 2 * 2)
+    return landscape_width, output_height
 
 
 def rotate(source: Path, destination: Path) -> None:
@@ -179,7 +181,14 @@ def rotate(source: Path, destination: Path) -> None:
     # the requested 90-degree counterclockwise conversion to full-frame 16:9.
     display_width, display_height = display_dimensions(video_stream(source_info))
     extra_ccw_turn = display_width < display_height
-    video_filter = "transpose=cclock,setsar=1" if extra_ccw_turn else "setsar=1"
+    target_width, target_height = expected_size
+    fit_filter = (
+        f"scale={target_width}:{target_height}:force_original_aspect_ratio=decrease,"
+        f"pad={target_width}:{target_height}:(ow-iw)/2:(oh-ih)/2,setsar=1"
+    )
+    video_filter = (
+        f"transpose=cclock,{fit_filter}" if extra_ccw_turn else fit_filter
+    )
     logger.info("Vlog orientation plan: %s", json.dumps({
         "job": job, "display_dimensions": [display_width, display_height],
         "extra_counterclockwise_turn": extra_ccw_turn,
@@ -201,9 +210,9 @@ def rotate(source: Path, destination: Path) -> None:
         "ffmpeg", "-nostdin", "-hide_banner", "-loglevel", "error", "-y",
         "-i", str(source), "-map", "0:v:0", "-map", "0:a:0?",
         "-vf", video_filter, "-c:v", "libx264",
-        "-preset", "veryfast", "-crf", "18", "-pix_fmt", "yuv420p",
+        "-preset", "ultrafast", "-crf", "22", "-pix_fmt", "yuv420p",
         "-bf:v", "0", "-enc_time_base:v", "demux",
-        "-threads", "2", "-fps_mode:v", "passthrough", "-c:a", "aac", "-b:a", "128k",
+        "-threads", "0", "-fps_mode:v", "passthrough", "-c:a", "aac", "-b:a", "128k",
         "-bsf:v", packet_duration,
         "-map_metadata", "-1", "-metadata:s:v:0", "rotate=0",
         "-movflags", "+faststart", str(destination),
